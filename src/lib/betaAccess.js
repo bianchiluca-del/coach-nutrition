@@ -48,3 +48,10 @@ export async function revokeBetaInvite(inviteId) {
   const { error } = await supabase.rpc('coach_revoke_beta_invite', { p_invite_id: inviteId });
   if (error) throw error;
 }
+
+export { canDeleteInvite } from './betaInvites.js';
+
+export async function deleteBetaInvite(inviteId) {
+  const { error } = await supabase.rpc('coach_delete_beta_invite', { p_invite_id: inviteId });
+  if (error) throw error;
+}

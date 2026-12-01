@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, Check, Clipboard, Eye, KeyRound, Loader2, RefreshCw, ShieldCheck, UserPlus, Users, X } from 'lucide-react';
-import { createBetaInvite, loadCoachBetaDashboard, revokeBetaInvite } from '../lib/betaAccess';
+import { ArrowLeft, Check, Clipboard, Eye, KeyRound, Loader2, RefreshCw, ShieldCheck, Trash2, UserPlus, Users, X } from 'lucide-react';
+import { canDeleteInvite, createBetaInvite, deleteBetaInvite, loadCoachBetaDashboard, revokeBetaInvite } from '../lib/betaAccess';
 import CoachClientFile from './CoachClientFile';
 
 const formatDate = value => value ? new Date(value).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : '—';
@@ -21,6 +21,7 @@ export default function CoachDashboard({ onBack }) {
   const [newInvite, setNewInvite] = useState(null);
   const [copied, setCopied] = useState(false);
   const [pendingRevoke, setPendingRevoke] = useState(null);
+  const [pendingDelete, setPendingDelete] = useState(null);
   const [selectedClient, setSelectedClient] = useState(null);
 
   const refresh = async () => {
@@ -66,6 +67,14 @@ export default function CoachDashboard({ onBack }) {
     finally { setBusy(false); }
   };
 
+  const confirmDelete = async () => {
+    setBusy(true);
+    setError('');
+    try { await deleteBetaInvite(pendingDelete.invite_id); setPendingDelete(null); await refresh(); }
+    catch (reason) { setError(reason?.message || 'Impossible de supprimer cette invitation.'); }
+    finally { setBusy(false); }
+  };
+
   if (selectedClient) return <CoachClientFile client={selectedClient} onBack={() => { setSelectedClient(null); refresh(); }} />;
 
   return (
@@ -103,7 +112,10 @@ export default function CoachDashboard({ onBack }) {
               <div className="mt-3 grid grid-cols-3 gap-2 text-xs text-slate-600"><div className="rounded-xl bg-slate-50 p-2"><span className="block text-[10px] uppercase text-slate-400">Onboarding</span>{row.onboarding_status === 'completed' ? 'Terminé' : row.status === 'active' ? 'À terminer' : '—'}</div><div className="rounded-xl bg-slate-50 p-2"><span className="block text-[10px] uppercase text-slate-400">Accès données</span>{row.coach_data_consent ? 'Autorisé' : row.status === 'active' ? 'En attente' : '—'}</div><div className="rounded-xl bg-slate-50 p-2"><span className="block text-[10px] uppercase text-slate-400">Dernière activité</span>{formatDate(row.last_activity_at)}</div></div>
               {row.status === 'active' && row.onboarding_status === 'completed' && row.coach_data_consent && <button type="button" onClick={() => setSelectedClient(row)} className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-violet-600 px-3 text-sm font-black text-white"><Eye size={16} /> Ouvrir le dossier client</button>}
               {row.status === 'active' && !row.coach_data_consent && <p className="mt-3 rounded-xl bg-amber-50 p-3 text-xs font-semibold text-amber-700">Le client doit terminer l’onboarding et autoriser explicitement l’accès coach.</p>}
-              {row.status === 'pending' && <button type="button" onClick={() => setPendingRevoke(row)} className="mt-3 min-h-10 rounded-xl border border-red-100 px-3 text-xs font-bold text-red-600">Désactiver ce code</button>}
+              {(row.status === 'pending' || canDeleteInvite(row)) && <div className="mt-3 flex flex-wrap gap-2">
+                {row.status === 'pending' && <button type="button" onClick={() => setPendingRevoke(row)} className="min-h-11 rounded-xl border border-red-100 px-3 text-xs font-bold text-red-600">Désactiver ce code</button>}
+                {canDeleteInvite(row) && <button type="button" onClick={() => setPendingDelete(row)} className="flex min-h-11 items-center gap-1.5 rounded-xl bg-red-50 px-3 text-xs font-bold text-red-700"><Trash2 size={14} /> Supprimer</button>}
+              </div>}
             </article>;
           })}
         </div>}
@@ -114,6 +126,8 @@ export default function CoachDashboard({ onBack }) {
       </div>}
 
       {pendingRevoke && <div className="fixed inset-0 z-[90] flex items-end justify-center bg-slate-950/50 p-3 sm:items-center" role="dialog" aria-modal="true"><div className="w-full max-w-md rounded-3xl bg-white p-5 shadow-2xl"><h2 className="text-lg font-black text-slate-950">Désactiver l’invitation ?</h2><p className="mt-2 text-sm text-slate-600">Le code de <strong>{pendingRevoke.label}</strong> ne pourra plus être utilisé. La place bêta redeviendra disponible.</p><div className="mt-5 grid grid-cols-2 gap-3"><button onClick={() => setPendingRevoke(null)} className="min-h-12 rounded-2xl border border-slate-200 font-bold text-slate-600">Annuler</button><button onClick={confirmRevoke} disabled={busy} className="min-h-12 rounded-2xl bg-red-600 font-black text-white disabled:opacity-50">Désactiver</button></div></div></div>}
+
+      {pendingDelete && <div className="fixed inset-0 z-[90] flex items-end justify-center bg-slate-950/50 p-3 sm:items-center" role="dialog" aria-modal="true"><div className="w-full max-w-md rounded-3xl bg-white p-5 shadow-2xl"><h2 className="text-lg font-black text-slate-950">Supprimer l’invitation ?</h2><p className="mt-2 text-sm text-slate-600"><strong>{pendingDelete.label}</strong> disparaîtra définitivement de la liste et son code ne fonctionnera plus. Cette action est irréversible.</p><div className="mt-5 grid grid-cols-2 gap-3"><button onClick={() => setPendingDelete(null)} className="min-h-12 rounded-2xl border border-slate-200 font-bold text-slate-600">Annuler</button><button onClick={confirmDelete} disabled={busy} className="min-h-12 rounded-2xl bg-red-600 font-black text-white disabled:opacity-50">Supprimer</button></div></div></div>}
     </div>
   );
 }
