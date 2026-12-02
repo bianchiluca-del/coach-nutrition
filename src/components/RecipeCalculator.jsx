@@ -61,7 +61,7 @@ export default function RecipeCalculator({ plan = [], basePlan = [], status = {}
       <header className="px-1 pt-1">
         <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.16em] text-stone-500"><ChefHat size={14} /> Calculateur de recettes</p>
         <h1 className="mt-1 font-display text-[26px] font-semibold leading-tight text-stone-900">{coach ? `Recettes de ${clientName}` : 'Que veux-tu manger ?'}</h1>
-        <p className="mt-1 text-sm text-stone-500">{coach ? 'Exactement ce que voit ton client : quantités calées sur ses besoins, ce qu’il a déjà noté aujourd’hui et ses exclusions. Lecture seule.' : 'Choisis ton repas : les quantités de chaque recette s’ajustent à ce qu’il te reste à manger aujourd’hui.'}</p>
+        <p className="mt-1 text-sm text-stone-500">{coach ? 'Exactement ce que voit ton client : quantités calées sur ses besoins, sur ce qui est déjà noté aujourd’hui et sur ses exclusions. Lecture seule.' : 'Choisis ton repas : les quantités de chaque recette s’ajustent à ce qu’il te reste à manger aujourd’hui.'}</p>
       </header>
 
       <section className="space-y-4 rounded-3xl border border-stone-200 bg-white p-4 shadow-sm">

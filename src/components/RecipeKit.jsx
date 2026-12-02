@@ -74,8 +74,8 @@ export function CalibrationBars({ fit }) {
 }
 
 export function FitBadge({ fit, light = false }) {
-  if (fit.ok) return <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${light ? 'bg-white/90 text-emerald-800' : 'bg-emerald-50 text-emerald-700'}`}><CheckCircle2 size={11} /> Calée sur tes besoins</span>;
-  return <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${light ? 'bg-white/90 text-amber-800' : 'bg-amber-50 text-amber-700'}`}>Proche de ta cible</span>;
+  if (fit.ok) return <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${light ? 'bg-white/90 text-emerald-800' : 'bg-emerald-50 text-emerald-700'}`}><CheckCircle2 size={11} /> Bien calée</span>;
+  return <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${light ? 'bg-white/90 text-amber-800' : 'bg-amber-50 text-amber-700'}`}>Proche de la cible</span>;
 }
 
 function DietChips({ recipe }) {
