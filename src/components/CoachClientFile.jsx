@@ -4,6 +4,9 @@ import { createCoachClientUpdate, loadCoachClientFile } from '../lib/coachAccess
 import { buildPreferences, featuredAvoidLists } from '../lib/recipeEngine.js';
 import { localDateKey } from '../lib/date';
 import { MacroSummary, PlanMealCard } from './RecipeKit.jsx';
+import AdherencePanel from './AdherencePanel.jsx';
+import SupplementsCard from './SupplementsCard.jsx';
+import { buildAdherenceHistory, targetForPlan } from '../lib/adherence.js';
 
 const formatDate = value => {
   if (!value) return '—';
@@ -75,6 +78,19 @@ export default function CoachClientFile({ client, onBack }) {
   const questionnaire = file?.profile?.questionnaire_json || {};
   const recipePreferences = useMemo(() => buildPreferences(file?.profile?.questionnaire_json || {}), [file?.profile?.questionnaire_json]);
   const planDateKey = localDateKey();
+  const adherenceHistory = useMemo(() => {
+    if (!file) return null;
+    const modes = file?.profile?.plan_modes_json || {};
+    const rows = (file.daily || []).map(row => ({ dateKey: row.date_key, modeId: row.mode_id, plan: row.plan_json, status: row.status_json || {}, realQty: row.real_qty_json || {} }));
+    return buildAdherenceHistory(rows, {
+      todayKey: planDateKey,
+      days: 14,
+      targetForMode: modeId => {
+        const mode = Object.values(modes).find(item => item.id === modeId);
+        return mode?.plan ? targetForPlan(mode.plan) : null;
+      },
+    });
+  }, [file, planDateKey]);
   const avoidByMode = useMemo(() => Object.fromEntries(Object.values(file?.profile?.plan_modes_json || {}).map(mode => [mode.id, featuredAvoidLists(mode.plan || [], { preferences: recipePreferences, dateKey: planDateKey })])), [file?.profile?.plan_modes_json, recipePreferences, planDateKey]);
   const currentMode = file?.preferences?.current_mode_id || 'standard';
   const latestDaily = (file?.daily || []).find(row => row.mode_id === currentMode) || file?.daily?.[0];
@@ -119,6 +135,7 @@ export default function CoachClientFile({ client, onBack }) {
       {error && <div className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm font-semibold text-red-700">{error}</div>}
 
       {!loading && file && tab === 'summary' && <div className="space-y-4">
+        <AdherencePanel history={adherenceHistory} title="Assiduité du client" showEncouragement={false} />
         <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"><p className="text-xs font-black uppercase tracking-widest text-slate-400">Aujourd’hui · {currentMode}</p><h2 className="mt-1 font-black text-slate-900">Consommé enregistré</h2><div className="mt-3"><MacroCards values={latestConsumed} /></div><p className="mt-2 text-xs text-slate-400">Dernière synchronisation : {formatDate(latestDaily?.updated_at)}</p></section>
         <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"><h2 className="font-black text-slate-900">Point de départ</h2><div className="mt-3 grid grid-cols-2 gap-2 text-sm">{[
           ['Objectif', questionnaire.goal], ['Poids', questionnaire.weight ? `${questionnaire.weight} kg` : '—'],
@@ -128,7 +145,7 @@ export default function CoachClientFile({ client, onBack }) {
         {(questionnaire.allergies || questionnaire.exclusions || questionnaire.medical) && <section className="rounded-2xl border border-amber-200 bg-amber-50 p-4"><h2 className="font-black text-amber-950">Sécurité et exclusions</h2>{[['Allergies', questionnaire.allergies], ['Exclusions', questionnaire.exclusions], ['Santé / digestion', questionnaire.medical]].filter(([, value]) => value).map(([label, value]) => <div key={label} className="mt-3"><p className="text-[10px] font-black uppercase text-amber-600">{label}</p><p className="whitespace-pre-wrap text-sm text-amber-950">{value}</p></div>)}</section>}
       </div>}
 
-      {!loading && file && tab === 'plan' && <div className="space-y-4">{planModes.map(mode => <section key={mode.id} className={`space-y-3 rounded-3xl border p-3 ${mode.id === currentMode ? 'border-violet-300 bg-violet-50/40 ring-2 ring-violet-100' : 'border-slate-200 bg-slate-50/60'}`}><div className="flex items-center justify-between px-1 pt-1"><h2 className="font-black text-slate-900">{mode.emoji} {mode.label}</h2>{mode.id === currentMode && <span className="rounded-full bg-violet-100 px-2 py-1 text-[10px] font-black text-violet-700">Mode actuel</span>}</div><MacroSummary values={mode.target || {}} compact />{(mode.plan || []).map(meal => <PlanMealCard key={`${mode.id}-${meal.id}`} meal={meal} preferences={recipePreferences} dateKey={planDateKey} avoid={avoidByMode[mode.id]?.[meal.id]} />)}</section>)}</div>}
+      {!loading && file && tab === 'plan' && <div className="space-y-4">{planModes.map(mode => <section key={mode.id} className={`space-y-3 rounded-3xl border p-3 ${mode.id === currentMode ? 'border-violet-300 bg-violet-50/40 ring-2 ring-violet-100' : 'border-slate-200 bg-slate-50/60'}`}><div className="flex items-center justify-between px-1 pt-1"><h2 className="font-black text-slate-900">{mode.emoji} {mode.label}</h2>{mode.id === currentMode && <span className="rounded-full bg-violet-100 px-2 py-1 text-[10px] font-black text-violet-700">Mode actuel</span>}</div><MacroSummary values={mode.target || {}} compact />{(mode.plan || []).map(meal => <PlanMealCard key={`${mode.id}-${meal.id}`} meal={meal} preferences={recipePreferences} dateKey={planDateKey} avoid={avoidByMode[mode.id]?.[meal.id]} />)}</section>)}<SupplementsCard questionnaire={questionnaire} /></div>}
 
       {!loading && file && tab === 'journal' && <div className="space-y-3">{(file.daily || []).length === 0 ? <p className="rounded-2xl bg-white p-8 text-center text-sm text-slate-500">Aucune journée synchronisée.</p> : (file.daily || []).map(row => { const consumed = consumedMacros(row); const done = Object.values(row.status_json || {}).filter(value => value === 'done').length; const skipped = Object.values(row.status_json || {}).filter(value => value === 'skip').length; return <article key={`${row.date_key}-${row.mode_id}`} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"><div className="flex items-start justify-between gap-3"><div><h2 className="font-black text-slate-900">{formatDate(row.date_key)}</h2><p className="text-xs font-bold capitalize text-violet-600">Mode {row.mode_id}</p></div><p className="text-xs text-slate-400">{done} pris · {skipped} non pris</p></div><div className="mt-3"><MacroCards values={consumed} /></div></article>; })}</div>}
 

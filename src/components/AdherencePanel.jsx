@@ -1,0 +1,138 @@
+import { useState } from 'react';
+import { Award, ChevronDown, Flame, TrendingDown, TrendingUp } from 'lucide-react';
+import { encouragement } from '../lib/adherence.js';
+
+const TONE = {
+  emerald: { stroke: '#047857', fill: 'bg-emerald-50 text-emerald-800', dot: '#059669' },
+  teal: { stroke: '#0f766e', fill: 'bg-teal-50 text-teal-800', dot: '#0d9488' },
+  amber: { stroke: '#b45309', fill: 'bg-amber-50 text-amber-800', dot: '#d97706' },
+  rose: { stroke: '#be123c', fill: 'bg-rose-50 text-rose-800', dot: '#e11d48' },
+  slate: { stroke: '#a8a29e', fill: 'bg-stone-100 text-stone-600', dot: '#a8a29e' },
+};
+
+const DAY_LETTERS = ['D', 'L', 'M', 'M', 'J', 'V', 'S'];
+const dayLetter = dateKey => {
+  const [y, m, d] = dateKey.split('-').map(Number);
+  return DAY_LETTERS[new Date(y, m - 1, d).getDay()];
+};
+
+function ScoreRing({ score, tone }) {
+  const r = 34;
+  const circ = 2 * Math.PI * r;
+  const pct = score === null ? 0 : Math.max(0, Math.min(100, score)) / 100;
+  return (
+    <svg width="88" height="88" viewBox="0 0 88 88" role="img" aria-label={score === null ? 'Pas encore de score' : `Score ${score} sur 100`}>
+      <circle cx="44" cy="44" r={r} fill="none" stroke="#f5f5f4" strokeWidth="8" />
+      <circle cx="44" cy="44" r={r} fill="none" stroke={TONE[tone]?.stroke || TONE.slate.stroke} strokeWidth="8" strokeLinecap="round" strokeDasharray={circ} strokeDashoffset={circ * (1 - pct)} transform="rotate(-90 44 44)" />
+      <text x="44" y="44" textAnchor="middle" dominantBaseline="central" className="fill-stone-900" style={{ font: '800 22px Inter, system-ui, sans-serif' }}>{score === null ? '—' : score}</text>
+    </svg>
+  );
+}
+
+// Courbe des 14 derniers jours avec une bande « objectif » à 70+.
+function AdherenceChart({ series }) {
+  const width = 320;
+  const height = 140;
+  const pad = { top: 12, right: 10, bottom: 22, left: 26 };
+  const innerW = width - pad.left - pad.right;
+  const innerH = height - pad.top - pad.bottom;
+  const x = index => pad.left + (series.length <= 1 ? innerW / 2 : (index / (series.length - 1)) * innerW);
+  const y = score => pad.top + innerH - (score / 100) * innerH;
+  // Segments continus (un jour sans données coupe la ligne).
+  const segments = [];
+  let current = [];
+  series.forEach((day, index) => {
+    if (day.score === null) { if (current.length) segments.push(current); current = []; return; }
+    current.push([x(index), y(day.score)]);
+  });
+  if (current.length) segments.push(current);
+  const path = points => points.map(([px, py], i) => `${i ? 'L' : 'M'}${px.toFixed(1)},${py.toFixed(1)}`).join(' ');
+  return (
+    <svg viewBox={`0 0 ${width} ${height}`} className="h-auto w-full" role="img" aria-label="Évolution de ton score sur 14 jours">
+      <rect x={pad.left} y={y(100)} width={innerW} height={y(70) - y(100)} fill="#ecfdf5" />
+      {[0, 50, 70, 100].map(tick => (
+        <g key={tick}>
+          <line x1={pad.left} x2={width - pad.right} y1={y(tick)} y2={y(tick)} stroke={tick === 70 ? '#6ee7b7' : '#e7e5e4'} strokeDasharray={tick === 70 ? '4 3' : '0'} strokeWidth="1" />
+          <text x={pad.left - 6} y={y(tick)} textAnchor="end" dominantBaseline="central" style={{ font: '500 9px Inter, system-ui, sans-serif' }} fill="#a8a29e">{tick}</text>
+        </g>
+      ))}
+      {segments.map((points, index) => points.length > 1 && (
+        <g key={index}>
+          <path d={`${path(points)} L${points[points.length - 1][0]},${y(0)} L${points[0][0]},${y(0)} Z`} fill="#1c1917" opacity="0.05" />
+          <path d={path(points)} fill="none" stroke="#1c1917" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
+        </g>
+      ))}
+      {series.map((day, index) => (
+        <g key={day.dateKey}>
+          {day.score !== null && <circle cx={x(index)} cy={y(day.score)} r={day.inProgress ? 4.5 : 3.5} fill={day.inProgress ? '#fff' : TONE[day.level.tone].dot} stroke={day.inProgress ? '#1c1917' : TONE[day.level.tone].dot} strokeWidth={day.inProgress ? 2 : 0} />}
+          <text x={x(index)} y={height - 6} textAnchor="middle" style={{ font: `${day.inProgress ? 800 : 500} 9px Inter, system-ui, sans-serif` }} fill={day.inProgress ? '#1c1917' : '#a8a29e'}>{dayLetter(day.dateKey)}</text>
+        </g>
+      ))}
+    </svg>
+  );
+}
+
+export default function AdherencePanel({ history, title = 'Ton assiduité', loading = false, compact = false, showEncouragement = true }) {
+  const [showHow, setShowHow] = useState(false);
+  if (!history) return null;
+  const today = history.series[history.series.length - 1];
+  // Journée en cours pas encore réussie : ton neutre, jamais de rouge à midi.
+  const pending = Boolean(today?.inProgress && today?.score !== null && today.score < 70);
+  const tone = pending ? 'slate' : today?.level?.tone || 'slate';
+  const headline = today?.score === null || today?.score === undefined ? 'Aujourd’hui' : pending ? 'Journée en cours' : today.level.label;
+  return (
+    <section className="space-y-4 rounded-3xl border border-stone-200 bg-white p-4 shadow-sm">
+      <div className="flex items-center gap-4">
+        <ScoreRing score={today?.score ?? null} tone={tone} />
+        <div className="min-w-0 flex-1">
+          <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-stone-400">{title}</p>
+          <p className="font-display text-xl font-semibold leading-tight text-stone-900">{headline}</p>
+          <p className="mt-0.5 text-xs text-stone-500">{today?.score === null || today?.score === undefined ? 'Pas encore de repas noté aujourd’hui.' : pending ? `${today.mealsFollowed}/${today.mealsPlanned} repas notés · le score monte à chaque repas` : `${today.mealsFollowed}/${today.mealsPlanned} repas suivis`}</p>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-3 gap-2">
+        <div className="rounded-2xl bg-stone-50 px-2 py-2.5 text-center">
+          <p className="text-lg font-extrabold tabular-nums text-stone-900">{history.weekAverage ?? '—'}</p>
+          <p className="text-[10px] font-semibold text-stone-500">Moyenne 7 jours</p>
+        </div>
+        <div className="rounded-2xl bg-stone-50 px-2 py-2.5 text-center">
+          <p className="flex items-center justify-center gap-1 text-lg font-extrabold tabular-nums text-stone-900"><Flame size={16} className={history.streak > 0 ? 'text-orange-500' : 'text-stone-300'} />{history.streak}</p>
+          <p className="text-[10px] font-semibold text-stone-500">Jours à 70+ d’affilée</p>
+        </div>
+        <div className="rounded-2xl bg-stone-50 px-2 py-2.5 text-center">
+          <p className="flex items-center justify-center gap-1 text-lg font-extrabold tabular-nums text-stone-900">
+            {history.trend === null ? <><Award size={16} className="text-stone-400" />{history.bestScore ?? '—'}</> : <>{history.trend >= 0 ? <TrendingUp size={16} className="text-emerald-600" /> : <TrendingDown size={16} className="text-stone-400" />}{history.trend > 0 ? `+${history.trend}` : history.trend}</>}
+          </p>
+          <p className="text-[10px] font-semibold text-stone-500">{history.trend === null ? 'Meilleur score' : 'vs semaine passée'}</p>
+        </div>
+      </div>
+
+      {!compact && (
+        <div className="rounded-2xl border border-stone-100 px-1 pt-1">
+          {loading ? <div className="h-[140px] animate-pulse rounded-xl bg-stone-50" /> : <AdherenceChart series={history.series} />}
+          <p className="flex items-center gap-1.5 px-2 pb-2 text-[10px] font-medium text-stone-500"><span className="inline-block h-2.5 w-4 rounded-sm border border-emerald-300 bg-emerald-50" /> Zone objectif : 70 et plus · 14 derniers jours</p>
+        </div>
+      )}
+
+      {showEncouragement && <p className="rounded-2xl bg-emerald-50 px-3.5 py-3 text-sm font-medium leading-relaxed text-emerald-900">{encouragement(history)}</p>}
+
+      {!compact && (
+        <div>
+          <button type="button" onClick={() => setShowHow(value => !value)} className="flex min-h-10 w-full items-center justify-between text-xs font-semibold text-stone-500">
+            Comment est calculé mon score ?
+            <ChevronDown size={15} className={`transition-transform ${showHow ? 'rotate-180' : ''}`} />
+          </button>
+          {showHow && (
+            <ul className="space-y-1.5 pb-1 text-xs leading-relaxed text-stone-600">
+              <li><strong className="text-stone-900">45 points</strong> : les repas de ton plan réellement pris.</li>
+              <li><strong className="text-stone-900">35 points</strong> : tes calories proches de ta cible (pleine note à ±7 %).</li>
+              <li><strong className="text-stone-900">20 points</strong> : tes protéines atteintes (dès 90 % de la cible).</li>
+              <li className="text-stone-500">Un jour sans rien de noté n’est pas compté : il n’apparaît simplement pas sur la courbe.</li>
+            </ul>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}

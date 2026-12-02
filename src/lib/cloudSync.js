@@ -87,6 +87,26 @@ export async function loadCloudSnapshot({ userId, profileId, dateKey }) {
   };
 }
 
+// Historique des journées (lecture seule) pour le score d'assiduité.
+export async function loadDailyHistory({ userId, profileId, fromDateKey }) {
+  const { data, error } = await supabase
+    .from('user_daily_state')
+    .select('mode_id, date_key, plan_json, status_json, real_qty_json')
+    .eq('user_id', userId)
+    .eq('profile_id', profileId)
+    .gte('date_key', fromDateKey)
+    .order('date_key', { ascending: true })
+    .limit(200);
+  if (error) throw error;
+  return (data || []).map(row => ({
+    dateKey: row.date_key,
+    modeId: row.mode_id,
+    plan: row.plan_json,
+    status: row.status_json || {},
+    realQty: row.real_qty_json || {},
+  }));
+}
+
 export async function saveDailyStates({ userId, dateKey, rows }) {
   if (!rows.length) return;
   const { error } = await supabase.from('user_daily_state').upsert(

@@ -1,39 +1,49 @@
 import { useMemo, useState } from 'react';
-import { CheckCircle2, ChevronDown, ChevronRight, Clock, RefreshCw, Sparkles, X } from 'lucide-react';
-import { RECIPE_FOODS, formatAmount, friendlyQty, ideasForMeal, mealMacros, recipeDietLabels } from '../lib/recipeEngine.js';
+import { Apple, CheckCircle2, ChevronDown, ChevronRight, Clock, Leaf, Moon, RefreshCw, Snowflake, Soup, Sunrise, UtensilsCrossed, X } from 'lucide-react';
+import { RECIPE_FOODS, formatAmount, friendlyQty, ideasForMeal, mealMacros, recipeDietLabels, slotForMeal } from '../lib/recipeEngine.js';
+import { recipePhoto } from '../lib/recipePhotos.js';
 
 const MACRO_META = {
-  p: { label: 'Protéines', bar: 'bg-emerald-500', text: 'text-emerald-700', soft: 'bg-emerald-50' },
-  g: { label: 'Glucides', bar: 'bg-amber-500', text: 'text-amber-700', soft: 'bg-amber-50' },
-  l: { label: 'Lipides', bar: 'bg-sky-500', text: 'text-sky-700', soft: 'bg-sky-50' },
+  p: { label: 'Protéines', short: 'P', bar: 'bg-emerald-600', text: 'text-emerald-700' },
+  g: { label: 'Glucides', short: 'G', bar: 'bg-amber-500', text: 'text-amber-700' },
+  l: { label: 'Lipides', short: 'L', bar: 'bg-sky-600', text: 'text-sky-700' },
 };
-
-const GRADIENTS = [
-  'from-orange-100 via-amber-50 to-rose-100',
-  'from-emerald-100 via-lime-50 to-teal-100',
-  'from-violet-100 via-fuchsia-50 to-pink-100',
-  'from-sky-100 via-cyan-50 to-indigo-100',
-];
-
-export function recipeGradient(id = '') {
-  let hash = 0;
-  for (const char of id) hash = (hash + char.charCodeAt(0)) % GRADIENTS.length;
-  return GRADIENTS[hash];
-}
 
 const fmt = value => Math.round(Number(value) || 0);
 
+// Icône sobre selon le moment du repas (à la place des emojis).
+export function MealIcon({ meal, size = 18 }) {
+  const slot = slotForMeal(meal);
+  const name = String(meal?.name || '').toLowerCase();
+  const Icon = slot === 'breakfast' ? Sunrise : slot === 'snack' ? Apple : /soir|diner|dîner|souper/.test(name) || /dinner/.test(meal?.id || '') ? Moon : /midi|lunch|dejeuner|déjeuner/.test(name) ? Soup : UtensilsCrossed;
+  return <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-stone-100 text-stone-700"><Icon size={size} strokeWidth={2} /></span>;
+}
+
+// Photo du plat, avec un fond neutre si l'image ne charge pas.
+export function RecipeImage({ recipe, width = 640, className = '', rounded = 'rounded-2xl' }) {
+  const [failed, setFailed] = useState(false);
+  const src = recipePhoto(recipe.id, width);
+  if (!src || failed) {
+    return (
+      <div className={`flex items-center justify-center bg-gradient-to-br from-stone-100 to-stone-200 text-stone-400 ${rounded} ${className}`} aria-hidden="true">
+        <UtensilsCrossed size={28} strokeWidth={1.6} />
+      </div>
+    );
+  }
+  return <img src={src} alt={recipe.name} loading="lazy" decoding="async" onError={() => setFailed(true)} className={`bg-stone-100 object-cover ${rounded} ${className}`} />;
+}
+
 export function MacroSummary({ values, compact = false }) {
   return (
-    <div className={`grid grid-cols-4 ${compact ? 'gap-1.5' : 'gap-2'}`}>
-      <div className={`min-w-0 rounded-2xl bg-slate-900 text-center text-white ${compact ? 'px-1 py-2' : 'px-1 py-3'}`}>
-        <p className={`${compact ? 'text-base' : 'text-lg'} font-black leading-tight`}>{fmt(values.cal)}</p>
-        <p className="text-[9px] font-bold uppercase tracking-wide text-slate-300">kcal</p>
+    <div className={`grid grid-cols-4 overflow-hidden rounded-2xl border border-stone-200 bg-white ${compact ? '' : 'shadow-sm'}`}>
+      <div className={`min-w-0 bg-stone-900 text-center text-white ${compact ? 'px-1 py-2' : 'px-1 py-3'}`}>
+        <p className={`${compact ? 'text-base' : 'text-lg'} font-extrabold tabular-nums leading-tight`}>{fmt(values.cal)}</p>
+        <p className="text-[9px] font-semibold uppercase tracking-[0.12em] text-stone-400">kcal</p>
       </div>
       {['p', 'g', 'l'].map(key => (
-        <div key={key} className={`min-w-0 rounded-2xl text-center ${MACRO_META[key].soft} ${compact ? 'px-1 py-2' : 'px-1 py-3'}`}>
-          <p className={`${compact ? 'text-base' : 'text-lg'} font-black leading-tight ${MACRO_META[key].text}`}>{fmt(values[key])} g</p>
-          <p className="truncate text-[9px] font-bold uppercase tracking-wide text-slate-500">{MACRO_META[key].label}</p>
+        <div key={key} className={`min-w-0 border-l border-stone-100 text-center ${compact ? 'px-1 py-2' : 'px-1 py-3'}`}>
+          <p className={`${compact ? 'text-base' : 'text-lg'} font-extrabold tabular-nums leading-tight text-stone-900`}>{fmt(values[key])}<span className="text-xs font-semibold text-stone-400"> g</span></p>
+          <p className={`truncate text-[9px] font-semibold uppercase tracking-[0.12em] ${MACRO_META[key].text}`}>{MACRO_META[key].label}</p>
         </div>
       ))}
     </div>
@@ -42,19 +52,19 @@ export function MacroSummary({ values, compact = false }) {
 
 export function CalibrationBars({ fit }) {
   return (
-    <div className="space-y-2.5">
+    <div className="space-y-3">
       {fit.details.map(detail => {
         const meta = MACRO_META[detail.macro];
         const ratio = detail.goal > 0 ? Math.min(1.25, detail.actual / detail.goal) : 1;
         return (
           <div key={detail.macro}>
             <div className="mb-1 flex items-center justify-between text-xs">
-              <span className={`font-black ${meta.text}`}>{meta.label}</span>
-              <span className="font-bold text-slate-500"><span className="text-slate-900">{fmt(detail.actual)} g</span> / {fmt(detail.goal)} g</span>
+              <span className="font-semibold text-stone-700">{meta.label}</span>
+              <span className="tabular-nums text-stone-500"><span className="font-bold text-stone-900">{fmt(detail.actual)} g</span> / {fmt(detail.goal)} g</span>
             </div>
-            <div className="relative h-2.5 overflow-hidden rounded-full bg-slate-100">
-              <div className={`h-full rounded-full ${detail.ok ? meta.bar : 'bg-red-400'}`} style={{ width: `${Math.max(4, ratio * 80)}%` }} />
-              <div className="absolute inset-y-0 w-0.5 bg-slate-900/40" style={{ left: '80%' }} />
+            <div className="relative h-2 overflow-hidden rounded-full bg-stone-100">
+              <div className={`h-full rounded-full ${detail.ok ? meta.bar : 'bg-rose-400'}`} style={{ width: `${Math.max(4, ratio * 80)}%` }} />
+              <div className="absolute inset-y-0 w-0.5 bg-stone-900/30" style={{ left: '80%' }} />
             </div>
           </div>
         );
@@ -63,40 +73,37 @@ export function CalibrationBars({ fit }) {
   );
 }
 
-export function FitBadge({ fit }) {
-  return fit.ok
-    ? <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-black text-emerald-700"><CheckCircle2 size={11} /> Calée</span>
-    : <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-black text-amber-700">≈ Proche</span>;
+export function FitBadge({ fit, light = false }) {
+  if (fit.ok) return <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${light ? 'bg-white/90 text-emerald-800' : 'bg-emerald-50 text-emerald-700'}`}><CheckCircle2 size={11} /> Calée sur tes besoins</span>;
+  return <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${light ? 'bg-white/90 text-amber-800' : 'bg-amber-50 text-amber-700'}`}>Proche de ta cible</span>;
 }
 
 function DietChips({ recipe }) {
   const labels = recipeDietLabels(recipe);
   const chips = [];
-  if (labels.includes('vegan')) chips.push('🌱 Vegan');
-  else if (labels.includes('vegetarian')) chips.push('🌱 Végétarien');
-  if (recipe.tags.includes('no-cook')) chips.push('❄️ Sans cuisson');
-  if (recipe.tags.includes('nomade')) chips.push('🎒 Nomade');
-  if (recipe.tags.includes('batch')) chips.push('🥡 Batch');
-  return chips.map(chip => <span key={chip} className="rounded-full bg-white/80 px-2 py-1 text-[10px] font-bold text-slate-600">{chip}</span>);
+  if (labels.includes('vegan')) chips.push([Leaf, 'Végétalien']);
+  else if (labels.includes('vegetarian')) chips.push([Leaf, 'Végétarien']);
+  if (recipe.tags.includes('no-cook')) chips.push([Snowflake, 'Sans cuisson']);
+  if (recipe.tags.includes('nomade')) chips.push([null, 'À emporter']);
+  if (recipe.tags.includes('batch')) chips.push([null, 'Batch cooking']);
+  return chips.map(([Icon, label]) => <span key={label} className="inline-flex items-center gap-1 rounded-full border border-stone-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-stone-600">{Icon && <Icon size={11} />}{label}</span>);
 }
 
 export function RecipeRow({ fitted, onOpen }) {
   const { recipe, totals, fit } = fitted;
   return (
-    <button type="button" onClick={() => onOpen(fitted)} className="flex w-full items-center gap-3 rounded-2xl border border-slate-100 bg-white p-3 text-left shadow-sm active:scale-[0.99]">
-      <div className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br text-3xl ${recipeGradient(recipe.id)}`}>{recipe.emoji}</div>
+    <button type="button" onClick={() => onOpen(fitted)} className="flex w-full items-center gap-3 rounded-2xl border border-stone-200 bg-white p-2.5 text-left shadow-sm active:scale-[0.99]">
+      <RecipeImage recipe={recipe} width={200} rounded="rounded-xl" className="h-[72px] w-[72px] shrink-0" />
       <div className="min-w-0 flex-1">
-        <p className="text-sm font-black leading-tight text-slate-900">{recipe.name}</p>
-        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] font-semibold text-slate-500">
+        <p className="font-display text-[15px] font-semibold leading-snug text-stone-900">{recipe.name}</p>
+        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-medium text-stone-500">
           <span className="inline-flex items-center gap-0.5"><Clock size={11} /> {recipe.minutes} min</span>
-          <span>{totals.cal} kcal</span>
-          <span className="text-emerald-600">P {fmt(totals.p)}</span>
-          <span className="text-amber-600">G {fmt(totals.g)}</span>
-          <span className="text-sky-600">L {fmt(totals.l)}</span>
+          <span className="font-semibold tabular-nums text-stone-800">{totals.cal} kcal</span>
+          <span className="tabular-nums">P {fmt(totals.p)} · G {fmt(totals.g)} · L {fmt(totals.l)}</span>
         </div>
-        <div className="mt-1"><FitBadge fit={fit} /></div>
+        <div className="mt-1.5"><FitBadge fit={fit} /></div>
       </div>
-      <ChevronRight size={18} className="shrink-0 text-slate-300" />
+      <ChevronRight size={18} className="shrink-0 text-stone-300" />
     </button>
   );
 }
@@ -104,67 +111,71 @@ export function RecipeRow({ fitted, onOpen }) {
 export function RecipeDetailSheet({ fitted, mealLabel, onClose, onUse, useLabel = 'Je mange ça', busy = false }) {
   const { recipe, items, totals, fit } = fitted;
   return (
-    <div className="fixed inset-0 z-[95] flex items-end justify-center bg-slate-950/50 sm:items-center" role="dialog" aria-modal="true" aria-label={recipe.name}>
+    <div className="fixed inset-0 z-[95] flex items-end justify-center bg-stone-950/60 sm:items-center" role="dialog" aria-modal="true" aria-label={recipe.name}>
       <div className="max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-t-3xl bg-white pb-[env(safe-area-inset-bottom)] shadow-2xl sm:rounded-3xl" style={{ overscrollBehavior: 'contain' }}>
-        <div className={`relative bg-gradient-to-br px-5 pb-5 pt-6 text-center ${recipeGradient(recipe.id)}`}>
-          <button type="button" onClick={onClose} aria-label="Fermer" className="absolute right-3 top-3 flex h-11 w-11 items-center justify-center rounded-full bg-white/80 text-slate-600"><X size={20} /></button>
-          <div className="text-6xl leading-none">{recipe.emoji}</div>
-          {mealLabel && <p className="mt-3 text-[11px] font-black uppercase tracking-widest text-slate-500">{mealLabel} · {recipe.category}</p>}
-          <h2 className="mt-1 text-xl font-black leading-tight text-slate-900">{recipe.name}</h2>
-          <div className="mt-3 flex flex-wrap justify-center gap-1.5">
-            <span className="inline-flex items-center gap-1 rounded-full bg-white/80 px-2 py-1 text-[10px] font-bold text-slate-600"><Clock size={11} /> {recipe.minutes} min</span>
-            <DietChips recipe={recipe} />
+        <div className="relative">
+          <RecipeImage recipe={recipe} width={900} rounded="rounded-none" className="aspect-[4/3] w-full sm:rounded-t-3xl" />
+          <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/70 via-black/10 to-transparent" />
+          <button type="button" onClick={onClose} aria-label="Fermer" className="absolute right-3 top-3 flex h-11 w-11 items-center justify-center rounded-full bg-white/90 text-stone-700 shadow"><X size={20} /></button>
+          <div className="absolute inset-x-0 bottom-0 p-5 text-white">
+            {mealLabel && <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-white/80">{mealLabel} · {recipe.category}</p>}
+            <h2 className="mt-1 font-display text-2xl font-semibold leading-tight">{recipe.name}</h2>
           </div>
         </div>
 
-        <div className="space-y-4 p-5">
-          <section className="rounded-2xl border border-slate-100 p-4">
-            <div className="mb-3 flex items-center justify-between">
-              <h3 className="text-xs font-black uppercase tracking-widest text-violet-600">Calibrage · {totals.cal} kcal</h3>
+        <div className="space-y-5 p-5">
+          <div className="flex flex-wrap gap-1.5">
+            <span className="inline-flex items-center gap-1 rounded-full border border-stone-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-stone-600"><Clock size={11} /> {recipe.minutes} min</span>
+            <DietChips recipe={recipe} />
+          </div>
+
+          <section className="rounded-2xl border border-stone-200 p-4">
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <h3 className="text-xs font-bold uppercase tracking-[0.14em] text-stone-500">Ta portion · <span className="tabular-nums text-stone-900">{totals.cal} kcal</span></h3>
               <FitBadge fit={fit} />
             </div>
             <CalibrationBars fit={fit} />
-            <p className="mt-3 text-[11px] text-slate-500">{fit.ok ? 'Les quantités sont ajustées sur tes besoins (tolérance ±15 % par macro).' : 'Recette la plus proche possible : certaines quantités sont fixes (pièces, sauce).'}</p>
+            <p className="mt-3 text-[11px] leading-relaxed text-stone-500">{fit.ok ? 'Les quantités sont ajustées à tes besoins (à ±15 % près sur chaque macro).' : 'Recette la plus proche possible : certaines quantités restent fixes (pièces, sauce).'}</p>
           </section>
 
           <section>
-            <h3 className="mb-2 text-xs font-black uppercase tracking-widest text-violet-600">Tes quantités</h3>
-            <div className="divide-y divide-slate-100 rounded-2xl border border-slate-100">
+            <h3 className="mb-2 text-xs font-bold uppercase tracking-[0.14em] text-stone-500">Ingrédients</h3>
+            <div className="divide-y divide-stone-100 rounded-2xl border border-stone-200">
               {items.map(item => {
                 const food = RECIPE_FOODS[item.food];
                 const swaps = (food.swaps || []).map(key => RECIPE_FOODS[key]?.name).filter(Boolean);
                 return (
-                  <div key={`${item.food}-${item.role}`} className="flex items-start justify-between gap-3 px-3 py-2.5">
+                  <div key={`${item.food}-${item.role}`} className="flex items-start justify-between gap-3 px-3.5 py-3">
                     <div className="min-w-0">
-                      <p className="text-sm font-bold text-slate-800">{food.name}{food.note && <span className="font-medium text-slate-400"> · {food.note}</span>}</p>
-                      {swaps.length > 0 && <p className="text-[11px] text-slate-400">ou {swaps.join(', ')}</p>}
-                      {food.hint && <p className="text-[11px] text-slate-400">{food.hint}</p>}
+                      <p className="text-sm font-semibold text-stone-800">{food.name}{food.note && <span className="font-normal text-stone-400"> · {food.note}</span>}</p>
+                      {swaps.length > 0 && <p className="text-[11px] text-stone-400">ou {swaps.join(', ')}</p>}
+                      {food.hint && <p className="text-[11px] text-stone-400">{food.hint}</p>}
                     </div>
-                    <span className="shrink-0 rounded-lg bg-violet-50 px-2 py-1 text-right text-xs font-black text-violet-700">{formatAmount(item.food, item.amount)}</span>
+                    <span className="shrink-0 text-right text-sm font-bold tabular-nums text-stone-900">{formatAmount(item.food, item.amount)}</span>
                   </div>
                 );
               })}
-              <div className="flex items-center justify-between px-3 py-2.5 text-sm"><span className="font-bold text-slate-500">Herbes, épices, citron, vinaigre</span><span className="text-xs font-black text-emerald-600">à volonté</span></div>
+              <div className="flex items-center justify-between px-3.5 py-3 text-sm"><span className="text-stone-500">Herbes, épices, citron, vinaigre</span><span className="text-xs font-bold text-emerald-700">à volonté</span></div>
             </div>
           </section>
 
           <section>
-            <h3 className="mb-2 text-xs font-black uppercase tracking-widest text-violet-600">Préparation</h3>
-            <ol className="space-y-2">
+            <h3 className="mb-2 text-xs font-bold uppercase tracking-[0.14em] text-stone-500">Préparation</h3>
+            <ol className="space-y-3">
               {recipe.steps.map((step, index) => (
-                <li key={step} className="flex gap-3 text-sm text-slate-700"><span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-violet-600 text-[11px] font-black text-white">{index + 1}</span><span className="pt-0.5">{step}</span></li>
+                <li key={step} className="flex gap-3 text-sm leading-relaxed text-stone-700"><span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-stone-900 text-[11px] font-bold text-white">{index + 1}</span><span className="pt-0.5">{step}</span></li>
               ))}
             </ol>
           </section>
 
-          {onUse && <button type="button" disabled={busy} onClick={() => onUse(fitted)} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-violet-600 text-base font-black text-white disabled:opacity-50"><CheckCircle2 size={18} /> {useLabel}</button>}
+          {onUse && <button type="button" disabled={busy} onClick={() => onUse(fitted)} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-stone-900 text-base font-bold text-white active:bg-stone-800 disabled:opacity-50"><CheckCircle2 size={18} /> {useLabel}</button>}
         </div>
       </div>
     </div>
   );
 }
 
-// Carte d'un repas du plan : un vrai plat en vedette + 2 alternatives,
+// Carte d'un repas du plan : un vrai plat en vedette (photo) + 2 alternatives,
 // et la composition de base (quantités arrondies) repliable.
 const NO_AVOID = [];
 
@@ -178,47 +189,50 @@ export function PlanMealCard({ meal, preferences, dateKey, onUseRecipe, avoid = 
   const items = (meal.items || []).filter(item => !item.aiAdded && !item.suppl);
   const supplements = (meal.items || []).filter(item => item.suppl);
   return (
-    <article className="overflow-hidden rounded-3xl border border-slate-100 bg-white shadow-sm">
+    <article className="overflow-hidden rounded-3xl border border-stone-200 bg-white shadow-sm">
       <header className="flex items-center justify-between gap-3 px-4 pt-4">
-        <div className="flex items-center gap-2"><span className="text-xl">{meal.icon || meal.emoji || '🍽️'}</span><div><h3 className="text-sm font-black text-slate-900">{meal.name}</h3>{(meal.time || meal.conditional) && <p className="text-[11px] font-semibold text-slate-400">{meal.time}{meal.conditional && <span className="ml-1 rounded-full bg-indigo-100 px-1.5 py-0.5 text-[9px] font-bold text-indigo-600">selon ta journée</span>}</p>}</div></div>
-        <div className="text-right"><p className="text-sm font-black text-slate-900">{fmt(macros.cal)} kcal</p><p className="text-[10px] font-bold text-slate-400"><span className="text-emerald-600">P {fmt(macros.p)}</span> · <span className="text-amber-600">G {fmt(macros.g)}</span> · <span className="text-sky-600">L {fmt(macros.l)}</span></p></div>
+        <div className="flex min-w-0 items-center gap-2.5">
+          <MealIcon meal={meal} />
+          <div className="min-w-0"><h3 className="truncate text-[15px] font-bold text-stone-900">{meal.name}</h3>{(meal.time || meal.conditional) && <p className="text-[11px] font-medium text-stone-400">{meal.time}{meal.conditional && <span className="ml-1 rounded-full bg-stone-100 px-1.5 py-0.5 text-[9px] font-semibold text-stone-600">selon ta journée</span>}</p>}</div>
+        </div>
+        <div className="shrink-0 text-right"><p className="text-sm font-bold tabular-nums text-stone-900">{fmt(macros.cal)} kcal</p><p className="text-[10px] font-medium tabular-nums text-stone-400">P {fmt(macros.p)} · G {fmt(macros.g)} · L {fmt(macros.l)}</p></div>
       </header>
 
       {featured ? (
-        <div className="p-4">
-          <button type="button" onClick={() => setOpenRecipe(featured)} className={`flex w-full items-center gap-3 rounded-2xl bg-gradient-to-br p-3 text-left ${recipeGradient(featured.recipe.id)}`}>
-            <span className="text-5xl leading-none">{featured.recipe.emoji}</span>
-            <span className="min-w-0 flex-1">
-              <span className="flex items-center gap-1 text-[10px] font-black uppercase tracking-widest text-violet-700"><Sparkles size={11} /> Idée du jour</span>
-              <span className="mt-0.5 block text-base font-black leading-tight text-slate-900">{featured.recipe.name}</span>
-              <span className="mt-1 flex items-center gap-2 text-[11px] font-semibold text-slate-600"><Clock size={11} /> {featured.recipe.minutes} min <FitBadge fit={featured.fit} /></span>
+        <div className="p-4 pt-3">
+          <button type="button" onClick={() => setOpenRecipe(featured)} className="group relative block w-full overflow-hidden rounded-2xl text-left">
+            <RecipeImage recipe={featured.recipe} width={720} rounded="rounded-2xl" className="aspect-[16/10] w-full" />
+            <span className="pointer-events-none absolute inset-0 rounded-2xl bg-gradient-to-t from-black/75 via-black/15 to-transparent" />
+            <span className="absolute left-3 top-3 rounded-full bg-white/95 px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.14em] text-stone-800">Suggestion du jour</span>
+            <span className="absolute inset-x-0 bottom-0 p-3.5 text-white">
+              <span className="block font-display text-xl font-semibold leading-tight">{featured.recipe.name}</span>
+              <span className="mt-1.5 flex flex-wrap items-center gap-2 text-[11px] font-medium text-white/85"><span className="inline-flex items-center gap-1"><Clock size={11} /> {featured.recipe.minutes} min</span><span className="tabular-nums">{featured.totals.cal} kcal</span><FitBadge fit={featured.fit} light /></span>
             </span>
-            <ChevronRight size={18} className="shrink-0 text-slate-500" />
           </button>
           {ideas.length > 1 && (
             <div className="mt-2 grid grid-cols-2 gap-2">
               {ideas.slice(1).map(idea => (
-                <button key={idea.recipe.id} type="button" onClick={() => setOpenRecipe(idea)} className="flex min-h-12 items-center gap-2 rounded-xl border border-slate-100 bg-slate-50 px-2.5 py-2 text-left">
-                  <span className="text-2xl leading-none">{idea.recipe.emoji}</span>
-                  <span className="line-clamp-2 text-[11px] font-bold leading-tight text-slate-700">{idea.recipe.name}</span>
+                <button key={idea.recipe.id} type="button" onClick={() => setOpenRecipe(idea)} className="flex min-h-14 items-center gap-2 rounded-xl border border-stone-200 bg-white p-1.5 pr-2 text-left">
+                  <RecipeImage recipe={idea.recipe} width={160} rounded="rounded-lg" className="h-11 w-11 shrink-0" />
+                  <span className="line-clamp-2 text-[11px] font-semibold leading-tight text-stone-700">{idea.recipe.name}</span>
                 </button>
               ))}
             </div>
           )}
-          <button type="button" onClick={() => setShift(value => value + 1)} className="mt-2 flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl text-xs font-bold text-violet-600"><RefreshCw size={13} /> Autres idées</button>
+          <button type="button" onClick={() => setShift(value => value + 1)} className="mt-2 flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl text-xs font-semibold text-stone-600"><RefreshCw size={13} /> Voir d’autres idées</button>
         </div>
-      ) : <p className="px-4 pb-2 pt-3 text-xs text-slate-500">Compose ce repas avec les aliments ci-dessous.</p>}
+      ) : <p className="px-4 pb-2 pt-3 text-xs text-stone-500">Compose ce repas avec les aliments ci-dessous.</p>}
 
       {items.length > 0 && (
-        <div className="border-t border-slate-100">
-          <button type="button" onClick={() => setShowBase(value => !value)} className="flex min-h-11 w-full items-center justify-between px-4 text-xs font-black text-slate-500">
+        <div className="border-t border-stone-100">
+          <button type="button" onClick={() => setShowBase(value => !value)} className="flex min-h-11 w-full items-center justify-between px-4 text-xs font-semibold text-stone-500">
             <span>Version simple · {items.length} aliments</span>
             <ChevronDown size={16} className={`transition-transform ${showBase ? 'rotate-180' : ''}`} />
           </button>
           {showBase && (
             <ul className="space-y-1.5 px-4 pb-4">
-              {items.map(item => <li key={item.id} className="flex items-center justify-between gap-3 text-sm"><span className="text-slate-700">{item.name}</span><span className="shrink-0 rounded-lg bg-slate-100 px-2 py-0.5 text-xs font-bold text-slate-600">{friendlyQty(item.qty)}</span></li>)}
-              {supplements.map(item => <li key={item.id} className="flex items-center justify-between gap-3 text-xs text-slate-500"><span>💊 {item.name}</span><span>{item.qty}</span></li>)}
+              {items.map(item => <li key={item.id} className="flex items-center justify-between gap-3 text-sm"><span className="text-stone-700">{item.name}</span><span className="shrink-0 text-xs font-bold tabular-nums text-stone-900">{friendlyQty(item.qty)}</span></li>)}
+              {supplements.map(item => <li key={item.id} className="flex items-center justify-between gap-3 text-xs text-stone-500"><span>{item.name}</span><span>{item.qty}</span></li>)}
             </ul>
           )}
         </div>
@@ -226,6 +240,28 @@ export function PlanMealCard({ meal, preferences, dateKey, onUseRecipe, avoid = 
 
       {openRecipe && <RecipeDetailSheet fitted={openRecipe} mealLabel={meal.name} onClose={() => setOpenRecipe(null)} onUse={onUseRecipe ? fitted => { onUseRecipe(meal.id, fitted); setOpenRecipe(null); } : null} useLabel="Je mange ça aujourd’hui" />}
     </article>
+  );
+}
+
+// Bandeau compact pour le Journal : la suggestion du jour sous le repas.
+export function MealRecipeStrip({ meal, preferences, dateKey, avoid = NO_AVOID, onUseRecipe }) {
+  const [openRecipe, setOpenRecipe] = useState(null);
+  const ideas = useMemo(() => ideasForMeal(meal, { preferences, dateKey: `${dateKey}-0`, count: 1, avoid }), [meal, preferences, dateKey, avoid]);
+  const featured = ideas[0];
+  if (!featured) return null;
+  return (
+    <>
+      <button type="button" onClick={() => setOpenRecipe(featured)} className="-mt-1 flex w-full items-center gap-2.5 rounded-b-xl border border-t-0 border-stone-200 bg-white px-2.5 py-2 text-left">
+        <RecipeImage recipe={featured.recipe} width={160} rounded="rounded-lg" className="h-10 w-10 shrink-0" />
+        <span className="min-w-0 flex-1">
+          <span className="block text-[10px] font-bold uppercase tracking-[0.14em] text-stone-400">Idée recette</span>
+          <span className="block truncate text-[13px] font-semibold text-stone-800">{featured.recipe.name}</span>
+        </span>
+        <span className="shrink-0 text-[11px] font-bold tabular-nums text-stone-500">{featured.totals.cal} kcal</span>
+        <ChevronRight size={16} className="shrink-0 text-stone-300" />
+      </button>
+      {openRecipe && <RecipeDetailSheet fitted={openRecipe} mealLabel={meal.name} onClose={() => setOpenRecipe(null)} onUse={onUseRecipe ? fitted => { onUseRecipe(meal.id, fitted); setOpenRecipe(null); } : null} useLabel="Je mange ça · ajouter au journal" />}
+    </>
   );
 }
 

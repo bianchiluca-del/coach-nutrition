@@ -56,23 +56,24 @@ export default function RecipeCalculator({ plan = [], basePlan = [], status = {}
 
   return (
     <div className="space-y-4 pb-28 pt-2">
-      <header className="rounded-3xl bg-gradient-to-br from-slate-950 via-violet-950 to-fuchsia-900 p-5 text-white shadow-lg">
-        <div className="flex items-center gap-3"><div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white/10"><ChefHat size={22} /></div><div><p className="text-[11px] font-bold uppercase tracking-widest text-violet-200">Calculateur</p><h1 className="text-xl font-black">Mes recettes calées</h1></div></div>
-        <p className="mt-3 text-sm text-violet-100">Choisis ton repas : les quantités de chaque recette s’ajustent sur ce qu’il te reste à manger aujourd’hui.</p>
+      <header className="px-1 pt-1">
+        <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.16em] text-stone-500"><ChefHat size={14} /> Calculateur de recettes</p>
+        <h1 className="mt-1 font-display text-[26px] font-semibold leading-tight text-stone-900">Que veux-tu manger ?</h1>
+        <p className="mt-1 text-sm text-stone-500">Choisis ton repas : les quantités de chaque recette s’ajustent à ce qu’il te reste à manger aujourd’hui.</p>
       </header>
 
-      <section className="space-y-4 rounded-3xl border border-slate-100 bg-white p-4 shadow-sm">
+      <section className="space-y-4 rounded-3xl border border-stone-200 bg-white p-4 shadow-sm">
         <div>
-          <p className="mb-2 text-[11px] font-black uppercase tracking-widest text-slate-400">Quel repas ?</p>
+          <p className="mb-2 text-[11px] font-bold uppercase tracking-[0.14em] text-stone-400">Quel repas ?</p>
           <div className="flex gap-2 overflow-x-auto pb-1">
-            {meals.map(row => <button key={row.id} type="button" onClick={() => { setMealId(row.id); setConfirmation(''); }} className={`min-h-11 shrink-0 rounded-xl px-3 text-sm font-bold ${row.id === meal.id ? 'bg-violet-600 text-white' : 'border border-slate-200 bg-white text-slate-600'}`}>{row.icon || '🍽️'} {row.name}</button>)}
+            {meals.map(row => <button key={row.id} type="button" onClick={() => { setMealId(row.id); setConfirmation(''); }} className={`min-h-11 shrink-0 rounded-xl px-3 text-sm font-bold ${row.id === meal.id ? 'bg-stone-900 text-white' : 'border border-stone-200 bg-white text-stone-600'}`}>{row.name}</button>)}
           </div>
         </div>
 
         <div>
-          <p className="mb-2 text-[11px] font-black uppercase tracking-widest text-slate-400">Calculer</p>
-          <div className="grid grid-cols-3 gap-1 rounded-2xl bg-slate-100 p-1">
-            {SOURCE_OPTIONS.map(([id, label]) => <button key={id} type="button" onClick={() => setSource(id)} className={`min-h-11 rounded-xl px-1 text-[11px] font-black leading-tight ${source === id ? 'bg-white text-violet-700 shadow-sm' : 'text-slate-500'}`}>{label}</button>)}
+          <p className="mb-2 text-[11px] font-bold uppercase tracking-[0.14em] text-stone-400">Calculer</p>
+          <div className="grid grid-cols-3 gap-1 rounded-2xl bg-stone-100 p-1">
+            {SOURCE_OPTIONS.map(([id, label]) => <button key={id} type="button" onClick={() => setSource(id)} className={`min-h-11 rounded-xl px-1 text-[11px] font-bold leading-tight ${source === id ? 'bg-white text-stone-900 shadow-sm' : 'text-stone-500'}`}>{label}</button>)}
           </div>
           {source === 'dynamic' && dynamic && <p className="mt-2 text-[11px] text-slate-500">Il te reste {Math.max(0, Math.round(dynamic.remaining.cal))} kcal aujourd’hui, répartis sur {dynamic.openMeals} repas.</p>}
           {source === 'manual' && (
@@ -85,7 +86,7 @@ export default function RecipeCalculator({ plan = [], basePlan = [], status = {}
         </div>
 
         <div>
-          <p className="mb-2 text-[11px] font-black uppercase tracking-widest text-slate-400">Cible du repas</p>
+          <p className="mb-2 text-[11px] font-bold uppercase tracking-[0.14em] text-stone-400">Cible du repas</p>
           <MacroSummary values={target} compact />
         </div>
       </section>
@@ -95,9 +96,9 @@ export default function RecipeCalculator({ plan = [], basePlan = [], status = {}
       {nearlyDone && <div className="rounded-2xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">Tu as presque atteint ta cible du jour. Si tu as encore faim, privilégie des légumes et une source de protéines maigre.</div>}
 
       <section className="space-y-3">
-        <div className="flex items-center gap-2 rounded-2xl border border-slate-200 bg-white px-3"><Search size={17} className="text-slate-400" /><input value={query} onChange={event => setQuery(event.target.value)} placeholder="Chercher une recette ou un ingrédient…" className="min-h-12 min-w-0 flex-1 bg-transparent text-base outline-none" /></div>
-        <div className="flex gap-2 overflow-x-auto pb-1"><SlidersHorizontal size={16} className="mt-3 shrink-0 text-slate-400" />{FILTERS.map(filter => <button key={filter.id} type="button" onClick={() => toggleFilter(filter.id)} className={`min-h-10 shrink-0 rounded-full px-3 text-xs font-bold ${filters.includes(filter.id) ? 'bg-violet-600 text-white' : 'border border-slate-200 bg-white text-slate-600'}`}>{filter.label}</button>)}</div>
-        <p className="text-xs font-black uppercase tracking-widest text-slate-400">{results.length} recette{results.length > 1 ? 's' : ''} · {results.filter(item => item.fit.ok).length} calée{results.filter(item => item.fit.ok).length > 1 ? 's' : ''}</p>
+        <div className="flex items-center gap-2 rounded-2xl border border-stone-200 bg-white px-3"><Search size={17} className="text-slate-400" /><input value={query} onChange={event => setQuery(event.target.value)} placeholder="Chercher une recette ou un ingrédient…" className="min-h-12 min-w-0 flex-1 bg-transparent text-base outline-none" /></div>
+        <div className="flex gap-2 overflow-x-auto pb-1"><SlidersHorizontal size={16} className="mt-3 shrink-0 text-slate-400" />{FILTERS.map(filter => <button key={filter.id} type="button" onClick={() => toggleFilter(filter.id)} className={`min-h-10 shrink-0 rounded-full px-3 text-xs font-bold ${filters.includes(filter.id) ? 'bg-stone-900 text-white' : 'border border-stone-200 bg-white text-stone-600'}`}>{filter.label}</button>)}</div>
+        <p className="text-xs font-bold uppercase tracking-[0.14em] text-stone-400">{results.length} recette{results.length > 1 ? 's' : ''} · {results.filter(item => item.fit.ok).length} calée{results.filter(item => item.fit.ok).length > 1 ? 's' : ''}</p>
         {target.cal < 60
           ? <p className="rounded-2xl bg-white p-6 text-center text-sm text-slate-500">{source === 'manual' ? 'Entre tes macros pour voir les recettes.' : 'Plus assez de marge pour un repas complet sur ce créneau.'}</p>
           : results.length === 0

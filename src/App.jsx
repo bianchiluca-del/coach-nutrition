@@ -15,15 +15,20 @@ const buildBarcodeReader = () => {
 import {
   Check, X, Send, RotateCcw, Loader2, Sparkles, ChevronDown, ChevronUp,
   Plus, Edit3, Trash2, ArrowRight, ArrowUp, ArrowDown, MessageCircle, AlertCircle, Brain,
-  Repeat, CheckCircle2, LogOut, Mic, MicOff, Volume2, VolumeX
+  Repeat, CheckCircle2, LogOut, Mic, MicOff, Volume2, VolumeX,
+  NotebookPen, UtensilsCrossed, ChefHat, TrendingUp, Ruler, Settings
 } from 'lucide-react';
 import { supabase } from './lib/supabaseClient';
 import AccountSettings from './components/AccountSettings.jsx';
 import CoachDashboard from './components/CoachDashboard.jsx';
 import ClientCoachAccess from './components/ClientCoachAccess.jsx';
 import RecipeCalculator from './components/RecipeCalculator.jsx';
-import { MacroSummary, PlanMealCard, planTotals } from './components/RecipeKit.jsx';
-import { buildPreferences, featuredAvoidLists } from './lib/recipeEngine.js';
+import { MacroSummary, MealRecipeStrip, PlanMealCard, planTotals } from './components/RecipeKit.jsx';
+import AdherencePanel from './components/AdherencePanel.jsx';
+import SupplementsCard from './components/SupplementsCard.jsx';
+import DailyTipModal from './components/DailyTipModal.jsx';
+import { buildPreferences, featuredAvoidLists, mealMacros } from './lib/recipeEngine.js';
+import { buildAdherenceHistory, targetForPlan } from './lib/adherence.js';
 import { deleteFoodFavorite, favoriteToEntry, loadFoodFavorites, saveFoodFavorite } from './lib/foodFavorites';
 import { localDateKey } from './lib/date';
 import { transferModeConsumption } from './lib/modeCarryover';
@@ -32,6 +37,7 @@ import { buildAiHealthContext, getHealthAdvisory, hasRelevantHealthContext } fro
 import { validateAiAnalysis } from './lib/aiActionValidator';
 import {
   loadCloudSnapshot,
+  loadDailyHistory,
   saveDailyStates,
   saveNutritionProfile,
   savePreferences,
@@ -2575,23 +2581,23 @@ const RealtimeScanner = ({ mealId, mealName, initialStream, onAdd, onClose }) =>
 // ===== BOTTOM NAV =====
 const BottomNav = ({ active, onChange }) => {
   const items = [
-    { id: 'journal', icon: '📝', label: 'Journal' },
-    { id: 'plan', icon: '🍽️', label: 'Plan' },
-    { id: 'recettes', icon: '👨‍🍳', label: 'Recettes' },
-    { id: 'suivi', icon: '📈', label: 'Suivi' },
-    { id: 'mesures', icon: '📏', label: 'Mesures' },
-    { id: 'settings', icon: '⚙️', label: 'Réglages' },
+    { id: 'journal', Icon: NotebookPen, label: 'Journal' },
+    { id: 'plan', Icon: UtensilsCrossed, label: 'Plan' },
+    { id: 'recettes', Icon: ChefHat, label: 'Recettes' },
+    { id: 'suivi', Icon: TrendingUp, label: 'Suivi' },
+    { id: 'mesures', Icon: Ruler, label: 'Mesures' },
+    { id: 'settings', Icon: Settings, label: 'Réglages' },
   ];
   return (
-    <nav className="fixed bottom-0 left-0 right-0 bg-white/95 backdrop-blur-md border-t border-slate-200 z-50">
+    <nav className="fixed bottom-0 left-0 right-0 z-50 border-t border-stone-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md">
       <div className="flex items-stretch justify-around max-w-lg mx-auto">
-        {items.map(item => (
-          <button key={item.id} onClick={() => onChange(item.id)}
-            className={`flex-1 min-w-0 flex flex-col items-center gap-0.5 py-3 px-1 transition-all relative ${active === item.id ? 'text-violet-600' : 'text-slate-400'}`}
+        {items.map(({ id, Icon, label }) => (
+          <button key={id} onClick={() => onChange(id)} aria-current={active === id ? 'page' : undefined}
+            className={`relative flex min-h-[56px] min-w-0 flex-1 flex-col items-center justify-center gap-1 px-1 py-2 transition-colors ${active === id ? 'text-stone-900' : 'text-stone-400'}`}
           >
-            {active === item.id && <div className="absolute top-0 left-1/2 -translate-x-1/2 w-8 h-0.5 bg-violet-500 rounded-full" />}
-            <span className="text-xl leading-none">{item.icon}</span>
-            <span className="text-[10px] font-bold leading-none">{item.label}</span>
+            {active === id && <div className="absolute top-0 left-1/2 h-0.5 w-8 -translate-x-1/2 rounded-full bg-stone-900" />}
+            <Icon size={21} strokeWidth={active === id ? 2.3 : 1.8} />
+            <span className={`text-[10px] leading-none ${active === id ? 'font-bold' : 'font-medium'}`}>{label}</span>
           </button>
         ))}
       </div>
@@ -2600,7 +2606,7 @@ const BottomNav = ({ active, onChange }) => {
 };
 
 // ===== PLAN ALIMENTAIRE VIEW =====
-const PlanAlimView = ({ currentProfile, currentModeId, preferences, onUseRecipe }) => {
+const PlanAlimView = ({ currentProfile, currentModeId, preferences, onUseRecipe, questionnaire }) => {
   const modes = MODES_BY_PROFILE[currentProfile] || [];
   const [selMode, setSelMode] = useState(currentModeId && modes.some(m => m.id === currentModeId) ? currentModeId : (modes[0]?.id || ''));
   const accentGradient = BASE_PROFILE[currentProfile]?.accentGradient || 'from-violet-500 to-indigo-500';
@@ -2613,17 +2619,17 @@ const PlanAlimView = ({ currentProfile, currentModeId, preferences, onUseRecipe 
   const avoidLists = useMemo(() => featuredAvoidLists(plan, { preferences, dateKey: dayKey }), [userId, preferences, dayKey]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="space-y-4 pb-28">
-      <div className="pt-2 pb-1 text-center">
-        <p className="text-[11px] font-black uppercase tracking-widest text-violet-500">Ton plan du jour</p>
-        <h2 className="text-xl font-black text-slate-900">{BASE_PROFILE[currentProfile]?.name ? `Le menu de ${BASE_PROFILE[currentProfile].name}` : 'Plan alimentaire'}</h2>
-        <p className="mt-1 text-xs text-slate-500">Des idées de plats calées sur tes besoins, qui changent chaque jour.</p>
+      <div className="px-1 pb-1 pt-2">
+        <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-stone-500">Ton plan du jour</p>
+        <h2 className="mt-1 font-display text-[26px] font-semibold leading-tight text-stone-900">{BASE_PROFILE[currentProfile]?.name ? `Le menu de ${BASE_PROFILE[currentProfile].name}` : 'Plan alimentaire'}</h2>
+        <p className="mt-1 text-sm text-stone-500">Des plats calés sur tes besoins, qui changent chaque jour.</p>
       </div>
       {modes.length > 1 && (
         <div className="flex gap-2 overflow-x-auto pb-1">
           {modes.map(m => (
             <button key={m.id} onClick={() => setSelMode(m.id)}
-              className={`min-h-11 flex-shrink-0 px-4 py-2.5 rounded-xl text-sm font-bold transition-all ${selMode === m.id ? `bg-gradient-to-r ${accentGradient} text-white shadow-md` : 'bg-white border border-slate-200 text-slate-600'}`}
-            >{m.emoji ? `${m.emoji} ` : ''}{m.label}</button>
+              className={`min-h-11 flex-shrink-0 px-4 py-2.5 rounded-xl text-sm font-bold transition-all ${selMode === m.id ? 'bg-stone-900 text-white shadow-sm' : 'bg-white border border-stone-200 text-stone-600'}`}
+            >{m.label}</button>
           ))}
         </div>
       )}
@@ -2631,13 +2637,14 @@ const PlanAlimView = ({ currentProfile, currentModeId, preferences, onUseRecipe 
       {plan.length === 0
         ? <p className="rounded-2xl bg-white p-6 text-center text-sm text-slate-500">Aucun plan pour ce mode.</p>
         : plan.map(meal => <PlanMealCard key={`${selMode}-${meal.id}`} meal={meal} preferences={preferences} dateKey={dayKey} avoid={avoidLists[meal.id]} onUseRecipe={canUse ? onUseRecipe : null} />)}
-      <p className="px-2 text-center text-[11px] text-slate-400">Légumes, herbes et épices à volonté. Quantités : viandes et poissons crus, féculents cuits.</p>
+      <SupplementsCard questionnaire={questionnaire} />
+      <p className="px-2 text-center text-[11px] text-stone-400">Légumes, herbes et épices à volonté. Quantités : viandes et poissons crus, féculents cuits.</p>
     </div>
   );
 };
 
 // ===== SUIVI VIEW =====
-const SuiviView = ({ profileId, suiviData, onUpdateSuivi }) => {
+const SuiviView = ({ profileId, suiviData, onUpdateSuivi, adherence, adherenceLoading }) => {
   const MONTHS = ['Jan','Fév','Mar','Avr','Mai','Jun','Jul','Aoû','Sep','Oct','Nov','Déc'];
   const DAYS_H = ['Lun','Mar','Mer','Jeu','Ven','Sam','Dim'];
   const todayD = new Date();
@@ -2666,7 +2673,12 @@ const SuiviView = ({ profileId, suiviData, onUpdateSuivi }) => {
   const nextM = () => viewMonth===11?(setViewYear(y=>y+1),setViewMonth(0)):setViewMonth(m=>m+1);
   return (
     <div className="space-y-3 pb-28">
-      <div className="text-center pt-2"><h2 className="text-lg font-bold text-slate-800">Suivi Journalier</h2></div>
+      <div className="px-1 pt-2">
+        <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-stone-500">Ton suivi</p>
+        <h2 className="mt-1 font-display text-[26px] font-semibold leading-tight text-stone-900">Tes progrès</h2>
+      </div>
+      <AdherencePanel history={adherence} loading={adherenceLoading} />
+      <p className="px-1 pt-2 text-[11px] font-bold uppercase tracking-[0.16em] text-stone-500">Calendrier</p>
       <div className="flex gap-1.5 overflow-x-auto pb-1">
         {MONTHS.map((m,i) => {
           const hasData = Object.keys(pData).some(k=>k.startsWith(`${viewYear}-${String(i+1).padStart(2,'0')}`));
@@ -3805,11 +3817,45 @@ export default function App({ session, accountProfileId, nutritionProfile, acces
   // Calculateur de recettes : préférences du client et ajout d'une recette au journal.
   const questionnaireForRecipes = nutritionProfile?.questionnaire_json;
   const recipePreferences = useMemo(() => buildPreferences(questionnaireForRecipes || {}), [questionnaireForRecipes]);
+  const journalDayKey = localDateKey();
+  const journalAvoidLists = useMemo(() => featuredAvoidLists(basePlan, { preferences: recipePreferences, dateKey: journalDayKey }), [currentUserId, recipePreferences, journalDayKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Historique des journées pour le score d'assiduité (14 jours).
+  const [historyRows, setHistoryRows] = useState([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  useEffect(() => {
+    if (previewMode || !cloudReady || !session?.user?.id || !accountProfileId) return undefined;
+    let cancelled = false;
+    const [y, m, d] = journalDayKey.split('-').map(Number);
+    const from = new Date(y, m - 1, d - 13);
+    const fromDateKey = `${from.getFullYear()}-${String(from.getMonth() + 1).padStart(2, '0')}-${String(from.getDate()).padStart(2, '0')}`;
+    setHistoryLoading(true);
+    loadDailyHistory({ userId: session.user.id, profileId: accountProfileId, fromDateKey })
+      .then(rows => { if (!cancelled) setHistoryRows(rows); })
+      .catch(error => reportAppError(error, { area: 'sync', operation: 'daily_history' }))
+      .finally(() => { if (!cancelled) setHistoryLoading(false); });
+    return () => { cancelled = true; };
+  }, [previewMode, cloudReady, session?.user?.id, accountProfileId, journalDayKey]);
+  const adherenceHistory = useMemo(() => {
+    // Aujourd'hui : les données en direct de l'app (plus fraîches que le cloud).
+    const liveToday = Object.entries(usersData)
+      .filter(([uid]) => USERS[uid]?.profileId === currentProfile)
+      .map(([uid, data]) => ({ dateKey: journalDayKey, modeId: USERS[uid].modeId, plan: data.plan || [], status: data.status || {}, realQty: data.realQty || {} }));
+    const rows = [...historyRows.filter(row => row.dateKey !== journalDayKey), ...liveToday];
+    return buildAdherenceHistory(rows, {
+      todayKey: journalDayKey,
+      days: 14,
+      targetForMode: modeId => {
+        const base = USERS[`${currentProfile}-${modeId}`]?.plan;
+        return base ? targetForPlan(base) : null;
+      },
+    });
+  }, [historyRows, usersData, currentProfile, journalDayKey]);
   const applyRecipeToMeal = (mealId, fitted) => {
     if (!mealId || !fitted?.recipe) return;
     const newItem = {
       id: `recipe-${Date.now()}`,
-      name: `${fitted.recipe.emoji} ${fitted.recipe.name}`,
+      name: fitted.recipe.name,
       qty: '1 portion',
       cal: Math.round(fitted.totals.cal),
       p: Math.round(fitted.totals.p * 10) / 10,
@@ -4770,8 +4816,8 @@ RÈGLES
             {tab === 'journal' && (
               <div className="space-y-2">
                 {plan.map(meal => (
+                  <React.Fragment key={meal.id}>
                   <MealCard
-                    key={meal.id}
                     meal={meal}
                     status={status}
                     realQty={realQty}
@@ -4790,6 +4836,10 @@ RÈGLES
                     onSetRealQty={setRealQtyHandler}
                     accent={ACCENT_THEME_BY_PROFILE[currentProfile] || DEFAULT_ACCENT_THEME}
                   />
+                  {!meal.conditional && !meal.items.some(item => status[`${meal.id}-${item.id}`] === 'done') && mealMacros(meal).cal >= 60 && (
+                    <MealRecipeStrip meal={meal} preferences={recipePreferences} dateKey={localDateKey()} avoid={journalAvoidLists[meal.id]} onUseRecipe={applyRecipeToMeal} />
+                  )}
+                  </React.Fragment>
                 ))}          {(() => {
   const aiItems = plan.flatMap(m => m.items
     .filter(i => i.aiAdded)
@@ -4994,13 +5044,13 @@ RÈGLES
 
       {/* Additional sections */}
       {activeSection === 'plan' && (
-        <div className="pt-2"><PlanAlimView currentProfile={currentProfile} currentModeId={currentMode} preferences={recipePreferences} onUseRecipe={applyRecipeToMeal} /></div>
+        <div className="pt-2"><PlanAlimView currentProfile={currentProfile} currentModeId={currentMode} preferences={recipePreferences} onUseRecipe={applyRecipeToMeal} questionnaire={questionnaire} /></div>
       )}
       {activeSection === 'recettes' && (
         <RecipeCalculator plan={plan} basePlan={basePlan} status={status} consumed={consumed} dayTarget={target} preferences={recipePreferences} onUseRecipe={applyRecipeToMeal} />
       )}
       {activeSection === 'suivi' && (
-        <div className="pt-2"><SuiviView profileId={currentProfile} suiviData={suiviData} onUpdateSuivi={updateSuivi} /></div>
+        <div className="pt-2"><SuiviView profileId={currentProfile} suiviData={suiviData} onUpdateSuivi={updateSuivi} adherence={adherenceHistory} adherenceLoading={historyLoading} /></div>
       )}
       {activeSection === 'mesures' && (
         <div className="pt-2"><MesuresView profileId={currentProfile} mesuresData={mesuresData} onUpdateMesures={updateMesures} captureRequest={measurementCaptureRequest} onMeasurementCaptured={() => setMeasurementCaptureRequest(null)} progressReport={progressReport} /></div>
@@ -5052,6 +5102,11 @@ RÈGLES
           </div>
         </div>
       )}
+      <DailyTipModal
+        questionnaire={questionnaire}
+        dateKey={journalDayKey}
+        blocked={Boolean((weighInReminder && cloudReady && !reminderAcknowledged) || pendingAiHealthRequest || scannerTarget || showAdmin || !cloudReady)}
+      />
       <BottomNav active={activeSection} onChange={setActiveSection} />
       {showAdmin && (
         <AdminPanel

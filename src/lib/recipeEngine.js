@@ -168,11 +168,11 @@ export function mealMacros(meal) {
 }
 
 export const FILTERS = [
-  { id: 'quick', label: '⚡ Moins de 15 min', test: recipe => recipe.minutes <= 15 },
-  { id: 'no-cook', label: '❄️ Sans cuisson', test: recipe => recipe.tags.includes('no-cook') },
-  { id: 'nomade', label: '🎒 Nomade', test: recipe => recipe.tags.includes('nomade') },
-  { id: 'batch', label: '🥡 Batch cooking', test: recipe => recipe.tags.includes('batch') },
-  { id: 'vegetarian', label: '🌱 Végétarien', test: recipe => recipeDietLabels(recipe).includes('vegetarian') },
+  { id: 'quick', label: 'Moins de 15 min', test: recipe => recipe.minutes <= 15 },
+  { id: 'no-cook', label: 'Sans cuisson', test: recipe => recipe.tags.includes('no-cook') },
+  { id: 'nomade', label: 'À emporter', test: recipe => recipe.tags.includes('nomade') },
+  { id: 'batch', label: 'Batch cooking', test: recipe => recipe.tags.includes('batch') },
+  { id: 'vegetarian', label: 'Végétarien', test: recipe => recipeDietLabels(recipe).includes('vegetarian') },
 ];
 
 export function suggestRecipes(target, { slot = 'main', preferences, filters = [], query = '', limit = 50 } = {}) {
