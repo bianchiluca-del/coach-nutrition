@@ -1,0 +1,111 @@
+import { useMemo, useState } from 'react';
+import { ChefHat, Search, SlidersHorizontal } from 'lucide-react';
+import { FILTERS, dynamicMealTarget, mealMacros, slotForMeal, suggestRecipes } from '../lib/recipeEngine.js';
+import { MacroSummary, RecipeDetailSheet, RecipeRow } from './RecipeKit.jsx';
+
+const SOURCE_OPTIONS = [
+  ['dynamic', 'Selon ce qu’il me reste'],
+  ['plan', 'Selon mon plan'],
+  ['manual', 'Macros libres'],
+];
+
+const toNumber = value => {
+  const parsed = Number.parseFloat(String(value).replace(',', '.'));
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
+};
+
+export default function RecipeCalculator({ plan = [], basePlan = [], status = {}, consumed, dayTarget, preferences, onUseRecipe }) {
+  const meals = useMemo(() => (basePlan.length ? basePlan : plan).filter(meal => !meal.conditional && mealMacros(meal).cal > 0), [basePlan, plan]);
+  const firstOpenMeal = useMemo(() => {
+    const taken = meal => (plan.find(row => row.id === meal.id)?.items || []).some(item => status[`${meal.id}-${item.id}`] === 'done');
+    return (meals.find(meal => !taken(meal)) || meals[0])?.id || '';
+  }, [meals, plan, status]);
+  const [mealId, setMealId] = useState(firstOpenMeal);
+  const [source, setSource] = useState('dynamic');
+  const [manual, setManual] = useState({ p: '', g: '', l: '' });
+  const [filters, setFilters] = useState([]);
+  const [query, setQuery] = useState('');
+  const [opened, setOpened] = useState(null);
+  const [confirmation, setConfirmation] = useState('');
+
+  const meal = meals.find(row => row.id === mealId) || meals[0];
+  const dynamic = useMemo(() => meal ? dynamicMealTarget({ basePlan: meals, plan, status, consumed, dayTarget, mealId: meal.id }) : null, [meal, meals, plan, status, consumed, dayTarget]);
+  const target = useMemo(() => {
+    if (!meal) return { cal: 0, p: 0, g: 0, l: 0 };
+    if (source === 'plan') return mealMacros(meal);
+    if (source === 'manual') {
+      const values = { p: toNumber(manual.p), g: toNumber(manual.g), l: toNumber(manual.l) };
+      return { ...values, cal: Math.round(values.p * 4 + values.g * 4 + values.l * 9) };
+    }
+    return dynamic?.target || mealMacros(meal);
+  }, [meal, source, manual, dynamic]);
+  const results = useMemo(() => meal && target.cal >= 60 ? suggestRecipes(target, { slot: slotForMeal(meal), preferences, filters, query }) : [], [meal, target, preferences, filters, query]);
+  const nearlyDone = source === 'dynamic' && dynamic && dynamic.remaining.cal < 150;
+  const alreadyLogged = meal && (plan.find(row => row.id === meal.id)?.items || []).some(item => status[`${meal.id}-${item.id}`] === 'done');
+
+  if (!meal) return <p className="rounded-2xl bg-white p-6 text-center text-sm text-slate-500">Ton plan doit être créé pour utiliser le calculateur.</p>;
+
+  const toggleFilter = id => setFilters(current => current.includes(id) ? current.filter(item => item !== id) : [...current, id]);
+  const useRecipe = fitted => {
+    onUseRecipe?.(meal.id, fitted);
+    setOpened(null);
+    const next = meals[meals.findIndex(row => row.id === meal.id) + 1];
+    setConfirmation(`${fitted.recipe.name} ajouté à ton journal (${meal.name}).${next ? ` On passe au repas suivant : ${next.name}.` : ''}`);
+    if (next) setMealId(next.id);
+  };
+
+  return (
+    <div className="space-y-4 pb-28 pt-2">
+      <header className="rounded-3xl bg-gradient-to-br from-slate-950 via-violet-950 to-fuchsia-900 p-5 text-white shadow-lg">
+        <div className="flex items-center gap-3"><div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white/10"><ChefHat size={22} /></div><div><p className="text-[11px] font-bold uppercase tracking-widest text-violet-200">Calculateur</p><h1 className="text-xl font-black">Mes recettes calées</h1></div></div>
+        <p className="mt-3 text-sm text-violet-100">Choisis ton repas : les quantités de chaque recette s’ajustent sur ce qu’il te reste à manger aujourd’hui.</p>
+      </header>
+
+      <section className="space-y-4 rounded-3xl border border-slate-100 bg-white p-4 shadow-sm">
+        <div>
+          <p className="mb-2 text-[11px] font-black uppercase tracking-widest text-slate-400">Quel repas ?</p>
+          <div className="flex gap-2 overflow-x-auto pb-1">
+            {meals.map(row => <button key={row.id} type="button" onClick={() => { setMealId(row.id); setConfirmation(''); }} className={`min-h-11 shrink-0 rounded-xl px-3 text-sm font-bold ${row.id === meal.id ? 'bg-violet-600 text-white' : 'border border-slate-200 bg-white text-slate-600'}`}>{row.icon || '🍽️'} {row.name}</button>)}
+          </div>
+        </div>
+
+        <div>
+          <p className="mb-2 text-[11px] font-black uppercase tracking-widest text-slate-400">Calculer</p>
+          <div className="grid grid-cols-3 gap-1 rounded-2xl bg-slate-100 p-1">
+            {SOURCE_OPTIONS.map(([id, label]) => <button key={id} type="button" onClick={() => setSource(id)} className={`min-h-11 rounded-xl px-1 text-[11px] font-black leading-tight ${source === id ? 'bg-white text-violet-700 shadow-sm' : 'text-slate-500'}`}>{label}</button>)}
+          </div>
+          {source === 'dynamic' && dynamic && <p className="mt-2 text-[11px] text-slate-500">Il te reste {Math.max(0, Math.round(dynamic.remaining.cal))} kcal aujourd’hui, répartis sur {dynamic.openMeals} repas.</p>}
+          {source === 'manual' && (
+            <div className="mt-3 grid grid-cols-3 gap-2">
+              {[['p', 'Protéines'], ['g', 'Glucides'], ['l', 'Lipides']].map(([key, label]) => (
+                <label key={key} className="block"><span className="text-[10px] font-black uppercase text-slate-400">{label} (g)</span><input inputMode="decimal" value={manual[key]} onChange={event => setManual(current => ({ ...current, [key]: event.target.value }))} className="mt-1 min-h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-base font-bold outline-none focus:border-violet-400" placeholder="0" /></label>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div>
+          <p className="mb-2 text-[11px] font-black uppercase tracking-widest text-slate-400">Cible du repas</p>
+          <MacroSummary values={target} compact />
+        </div>
+      </section>
+
+      {confirmation && <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-3 text-sm font-semibold text-emerald-700" role="status">✅ {confirmation}</div>}
+      {alreadyLogged && !confirmation && <div className="rounded-2xl border border-sky-200 bg-sky-50 p-3 text-sm text-sky-800">Tu as déjà noté quelque chose pour ce repas. Une recette choisie ici remplacera ce qui n’a pas encore été coché.</div>}
+      {nearlyDone && <div className="rounded-2xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">Tu as presque atteint ta cible du jour. Si tu as encore faim, privilégie des légumes et une source de protéines maigre.</div>}
+
+      <section className="space-y-3">
+        <div className="flex items-center gap-2 rounded-2xl border border-slate-200 bg-white px-3"><Search size={17} className="text-slate-400" /><input value={query} onChange={event => setQuery(event.target.value)} placeholder="Chercher une recette ou un ingrédient…" className="min-h-12 min-w-0 flex-1 bg-transparent text-base outline-none" /></div>
+        <div className="flex gap-2 overflow-x-auto pb-1"><SlidersHorizontal size={16} className="mt-3 shrink-0 text-slate-400" />{FILTERS.map(filter => <button key={filter.id} type="button" onClick={() => toggleFilter(filter.id)} className={`min-h-10 shrink-0 rounded-full px-3 text-xs font-bold ${filters.includes(filter.id) ? 'bg-violet-600 text-white' : 'border border-slate-200 bg-white text-slate-600'}`}>{filter.label}</button>)}</div>
+        <p className="text-xs font-black uppercase tracking-widest text-slate-400">{results.length} recette{results.length > 1 ? 's' : ''} · {results.filter(item => item.fit.ok).length} calée{results.filter(item => item.fit.ok).length > 1 ? 's' : ''}</p>
+        {target.cal < 60
+          ? <p className="rounded-2xl bg-white p-6 text-center text-sm text-slate-500">{source === 'manual' ? 'Entre tes macros pour voir les recettes.' : 'Plus assez de marge pour un repas complet sur ce créneau.'}</p>
+          : results.length === 0
+            ? <p className="rounded-2xl bg-white p-6 text-center text-sm text-slate-500">Aucune recette ne correspond à ces filtres.</p>
+            : <div className="space-y-2">{results.map(fitted => <RecipeRow key={fitted.recipe.id} fitted={fitted} onOpen={setOpened} />)}</div>}
+      </section>
+
+      {opened && <RecipeDetailSheet fitted={opened} mealLabel={meal.name} onClose={() => setOpened(null)} onUse={onUseRecipe ? useRecipe : null} useLabel="Je mange ça · ajouter au journal" />}
+    </div>
+  );
+}

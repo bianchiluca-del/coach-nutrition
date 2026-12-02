@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { BrowserMultiFormatReader } from '@zxing/browser';
 import { DecodeHintType, BarcodeFormat } from '@zxing/library';
 
@@ -21,6 +21,9 @@ import { supabase } from './lib/supabaseClient';
 import AccountSettings from './components/AccountSettings.jsx';
 import CoachDashboard from './components/CoachDashboard.jsx';
 import ClientCoachAccess from './components/ClientCoachAccess.jsx';
+import RecipeCalculator from './components/RecipeCalculator.jsx';
+import { MacroSummary, PlanMealCard, planTotals } from './components/RecipeKit.jsx';
+import { buildPreferences } from './lib/recipeEngine.js';
 import { deleteFoodFavorite, favoriteToEntry, loadFoodFavorites, saveFoodFavorite } from './lib/foodFavorites';
 import { localDateKey } from './lib/date';
 import { transferModeConsumption } from './lib/modeCarryover';
@@ -2574,6 +2577,7 @@ const BottomNav = ({ active, onChange }) => {
   const items = [
     { id: 'journal', icon: '📝', label: 'Journal' },
     { id: 'plan', icon: '🍽️', label: 'Plan' },
+    { id: 'recettes', icon: '👨‍🍳', label: 'Recettes' },
     { id: 'suivi', icon: '📈', label: 'Suivi' },
     { id: 'mesures', icon: '📏', label: 'Mesures' },
     { id: 'settings', icon: '⚙️', label: 'Réglages' },
@@ -2583,7 +2587,7 @@ const BottomNav = ({ active, onChange }) => {
       <div className="flex items-stretch justify-around max-w-lg mx-auto">
         {items.map(item => (
           <button key={item.id} onClick={() => onChange(item.id)}
-            className={`flex-1 flex flex-col items-center gap-0.5 py-3 px-2 transition-all relative ${active === item.id ? 'text-violet-600' : 'text-slate-400'}`}
+            className={`flex-1 min-w-0 flex flex-col items-center gap-0.5 py-3 px-1 transition-all relative ${active === item.id ? 'text-violet-600' : 'text-slate-400'}`}
           >
             {active === item.id && <div className="absolute top-0 left-1/2 -translate-x-1/2 w-8 h-0.5 bg-violet-500 rounded-full" />}
             <span className="text-xl leading-none">{item.icon}</span>
@@ -2596,79 +2600,37 @@ const BottomNav = ({ active, onChange }) => {
 };
 
 // ===== PLAN ALIMENTAIRE VIEW =====
-const PlanAlimView = ({ currentProfile }) => {
+const PlanAlimView = ({ currentProfile, currentModeId, preferences, onUseRecipe }) => {
   const modes = MODES_BY_PROFILE[currentProfile] || [];
-  const [selMode, setSelMode] = useState(modes[0]?.id || '');
+  const [selMode, setSelMode] = useState(currentModeId && modes.some(m => m.id === currentModeId) ? currentModeId : (modes[0]?.id || ''));
   const accentGradient = BASE_PROFILE[currentProfile]?.accentGradient || 'from-violet-500 to-indigo-500';
   const userId = `${currentProfile}-${selMode}`;
   const user = USERS[userId];
   const plan = user ? user.plan.map(m => ({ ...m, items: m.items.filter(i => !i.aiAdded) })) : [];
-  const totals = plan.reduce((acc, m) => { m.items.forEach(i => { acc.cal+=i.cal; acc.p+=i.p; acc.g+=i.g; acc.l+=i.l; }); return acc; }, { cal:0, p:0, g:0, l:0 });
+  const totals = planTotals(plan.filter(m => !m.conditional));
+  const dayKey = localDateKey();
+  const canUse = onUseRecipe && selMode === currentModeId;
   return (
     <div className="space-y-4 pb-28">
-      <div className="text-center pt-2 pb-1">
-        <h2 className="text-lg font-bold text-slate-800">Plan Alimentaire</h2>
-        <p className="text-[11px] text-slate-400">{BASE_PROFILE[currentProfile]?.name}</p>
+      <div className="pt-2 pb-1 text-center">
+        <p className="text-[11px] font-black uppercase tracking-widest text-violet-500">Ton plan du jour</p>
+        <h2 className="text-xl font-black text-slate-900">{BASE_PROFILE[currentProfile]?.name ? `Le menu de ${BASE_PROFILE[currentProfile].name}` : 'Plan alimentaire'}</h2>
+        <p className="mt-1 text-xs text-slate-500">Des idées de plats calées sur tes besoins, qui changent chaque jour.</p>
       </div>
-      <div className="flex gap-2 overflow-x-auto pb-1">
-        {modes.map(m => (
-          <button key={m.id} onClick={() => setSelMode(m.id)}
-            className={`flex-shrink-0 px-4 py-2.5 rounded-xl text-sm font-bold transition-all ${selMode === m.id ? `bg-gradient-to-r ${accentGradient} text-white shadow-md` : 'bg-white border border-slate-200 text-slate-600'}`}
-          >{m.label}</button>
-        ))}
-      </div>
-      <div className="grid grid-cols-4 gap-2">
-        {[{l:'kcal',v:Math.round(totals.cal),c:'text-orange-600',bg:'bg-orange-50 border-orange-100'},{l:'Prot',v:`${Math.round(totals.p)}g`,c:'text-emerald-600',bg:'bg-emerald-50 border-emerald-100'},{l:'Gluc',v:`${Math.round(totals.g)}g`,c:'text-blue-600',bg:'bg-blue-50 border-blue-100'},{l:'Lip',v:`${Math.round(totals.l)}g`,c:'text-pink-600',bg:'bg-pink-50 border-pink-100'}].map(({l,v,c,bg}) => (
-          <div key={l} className={`${bg} border rounded-2xl p-3 text-center`}>
-            <div className={`text-base font-bold ${c}`}>{v}</div>
-            <div className="text-[9px] text-slate-500 font-semibold mt-0.5">{l}</div>
-          </div>
-        ))}
-      </div>
-      {plan.map(meal => {
-        const mealCal = meal.items.reduce((s,i) => s+i.cal, 0);
-        const foods = meal.items.filter(i => !i.suppl);
-        const suppls = meal.items.filter(i => i.suppl);
-        return (
-          <div key={meal.id} className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
-            <div className="flex items-center justify-between px-4 py-3 bg-slate-50/80 border-b border-slate-100">
-              <div className="flex items-center gap-2.5">
-                <span className="text-xl">{meal.icon || '🍽️'}</span>
-                <div>
-                  <div className="font-bold text-slate-800 text-sm">{meal.name}</div>
-                  {meal.conditional && <span className="text-[9px] bg-indigo-100 text-indigo-600 px-1.5 py-0.5 rounded-full font-bold">conditionnel</span>}
-                </div>
-              </div>
-              <div className="text-sm font-bold text-orange-500 bg-orange-50 px-2.5 py-1 rounded-lg">{Math.round(mealCal)} kcal</div>
-            </div>
-            <div className="divide-y divide-slate-50">
-              {foods.map(item => (
-                <div key={item.id} className="flex items-center justify-between px-4 py-2.5 hover:bg-slate-50/50">
-                  <div>
-                    <div className="text-sm font-medium text-slate-800">{item.name}</div>
-                    <div className="text-[10px] text-slate-400">{item.qty}</div>
-                  </div>
-                  <div className="flex gap-1 flex-shrink-0">
-                    {[{v:item.cal,bg:'bg-orange-50',c:'text-orange-600',l:'kcal'},{v:item.p,bg:'bg-emerald-50',c:'text-emerald-600',l:'prot'},{v:item.g,bg:'bg-blue-50',c:'text-blue-600',l:'gluc'},{v:item.l,bg:'bg-pink-50',c:'text-pink-600',l:'lip'}].map(({v,bg,c,l}) => (
-                      <div key={l} className={`${bg} rounded-lg px-1.5 py-1 text-center min-w-[32px]`}>
-                        <div className={`text-[8px] font-bold ${c}`}>{l}</div>
-                        <div className={`text-[10px] font-bold ${c}`}>{v}</div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              ))}
-              {suppls.map(item => (
-                <div key={item.id} className="flex items-center gap-3 px-4 py-2 bg-slate-50/60">
-                  <span className="text-[9px] bg-slate-200 text-slate-500 px-2 py-0.5 rounded font-bold uppercase">SUPPL.</span>
-                  <span className="text-[12px] text-slate-600 flex-1">{item.name}</span>
-                  <span className="text-[11px] text-slate-400">{item.qty}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-        );
-      })}
+      {modes.length > 1 && (
+        <div className="flex gap-2 overflow-x-auto pb-1">
+          {modes.map(m => (
+            <button key={m.id} onClick={() => setSelMode(m.id)}
+              className={`min-h-11 flex-shrink-0 px-4 py-2.5 rounded-xl text-sm font-bold transition-all ${selMode === m.id ? `bg-gradient-to-r ${accentGradient} text-white shadow-md` : 'bg-white border border-slate-200 text-slate-600'}`}
+            >{m.emoji ? `${m.emoji} ` : ''}{m.label}</button>
+          ))}
+        </div>
+      )}
+      <MacroSummary values={totals} />
+      {plan.length === 0
+        ? <p className="rounded-2xl bg-white p-6 text-center text-sm text-slate-500">Aucun plan pour ce mode.</p>
+        : plan.map(meal => <PlanMealCard key={`${selMode}-${meal.id}`} meal={meal} preferences={preferences} dateKey={dayKey} onUseRecipe={canUse ? onUseRecipe : null} />)}
+      <p className="px-2 text-center text-[11px] text-slate-400">Légumes, herbes et épices à volonté. Quantités : viandes et poissons crus, féculents cuits.</p>
     </div>
   );
 };
@@ -3839,6 +3801,38 @@ export default function App({ session, accountProfileId, nutritionProfile, acces
 
 
 
+  // Calculateur de recettes : préférences du client et ajout d'une recette au journal.
+  const questionnaireForRecipes = nutritionProfile?.questionnaire_json;
+  const recipePreferences = useMemo(() => buildPreferences(questionnaireForRecipes || {}), [questionnaireForRecipes]);
+  const applyRecipeToMeal = (mealId, fitted) => {
+    if (!mealId || !fitted?.recipe) return;
+    const newItem = {
+      id: `recipe-${Date.now()}`,
+      name: `${fitted.recipe.emoji} ${fitted.recipe.name}`,
+      qty: '1 portion',
+      cal: Math.round(fitted.totals.cal),
+      p: Math.round(fitted.totals.p * 10) / 10,
+      g: Math.round(fitted.totals.g * 10) / 10,
+      l: Math.round(fitted.totals.l * 10) / 10,
+      manualAdded: true,
+      aiAdded: true,
+      recipeId: fitted.recipe.id,
+    };
+    updateUserData(currentUserId, prev => {
+      const newPlan = deepClone(prev.plan);
+      const meal = newPlan.find(m => m.id === mealId);
+      if (!meal) return prev;
+      // La recette remplace le repas prévu : les aliments d'origine passent en « non pris ».
+      const nextStatus = { ...prev.status };
+      meal.items.forEach(item => {
+        if (!item.aiAdded && nextStatus[`${mealId}-${item.id}`] !== 'done') nextStatus[`${mealId}-${item.id}`] = 'skip';
+      });
+      meal.items.push(newItem);
+      nextStatus[`${mealId}-${newItem.id}`] = 'done';
+      return { plan: newPlan, status: nextStatus, changesSinceAnalysis: prev.changesSinceAnalysis + 1 };
+    });
+  };
+
   // Admin: ouvre via URL #admin — compatible iOS Safari
   useEffect(() => {
     const checkHash = () => {
@@ -4995,7 +4989,10 @@ RÈGLES
 
       {/* Additional sections */}
       {activeSection === 'plan' && (
-        <div className="pt-2"><PlanAlimView currentProfile={currentProfile} /></div>
+        <div className="pt-2"><PlanAlimView currentProfile={currentProfile} currentModeId={currentMode} preferences={recipePreferences} onUseRecipe={applyRecipeToMeal} /></div>
+      )}
+      {activeSection === 'recettes' && (
+        <RecipeCalculator plan={plan} basePlan={basePlan} status={status} consumed={consumed} dayTarget={target} preferences={recipePreferences} onUseRecipe={applyRecipeToMeal} />
       )}
       {activeSection === 'suivi' && (
         <div className="pt-2"><SuiviView profileId={currentProfile} suiviData={suiviData} onUpdateSuivi={updateSuivi} /></div>
