@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Coach Nutrition · Prototype futuriste</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@300;400;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --bg: #04060a;
+    --mint: #5cffc8;
+    --cyan: #38d9ff;
+    --violet: #a77bff;
+    --amber: #ffc561;
+    --rose: #ff5c8a;
+    --text: #eef3f8;
+    --muted: #8793a3;
+    --glass: rgba(255,255,255,0.045);
+    --glass-strong: rgba(255,255,255,0.08);
+    --line: rgba(255,255,255,0.09);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: #000; color: var(--text); font-family: 'Sora', system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+  .stage { min-height: 100vh; display: flex; align-items: center; justify-content: center; gap: 48px; padding: 40px 20px; background: radial-gradient(1200px 600px at 20% 0%, #0c1830 0%, transparent 60%), radial-gradient(900px 500px at 100% 100%, #1a0f2e 0%, transparent 60%), #000; flex-wrap: wrap; }
+  .phone { position: relative; width: 390px; height: 844px; border-radius: 54px; padding: 12px; background: linear-gradient(145deg, #2a2f38, #0d0f13); box-shadow: 0 40px 120px rgba(56,217,255,0.18), 0 0 0 1px rgba(255,255,255,0.06) inset; flex-shrink: 0; }
+  .screen { position: relative; width: 100%; height: 100%; border-radius: 44px; overflow: hidden; background: var(--bg); }
+  .notch { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); width: 120px; height: 34px; border-radius: 20px; background: #000; z-index: 30; }
+  @media (max-width: 500px) {
+    .stage { padding: 0; gap: 0; background: var(--bg); }
+    .phone { width: 100vw; height: 100dvh; border-radius: 0; padding: 0; box-shadow: none; background: none; }
+    .screen { border-radius: 0; }
+    .notch, .caption { display: none; }
+  }
+
+  /* Aurore animée */
+  .aurora { position: absolute; inset: -40%; z-index: 0; filter: blur(60px); opacity: .55; pointer-events: none; }
+  .aurora span { position: absolute; border-radius: 50%; mix-blend-mode: screen; animation: drift 18s ease-in-out infinite alternate; }
+  .aurora .a1 { width: 60%; height: 40%; left: 10%; top: 12%; background: radial-gradient(circle, rgba(92,255,200,.55), transparent 65%); }
+  .aurora .a2 { width: 55%; height: 45%; right: 5%; top: 5%; background: radial-gradient(circle, rgba(56,217,255,.45), transparent 65%); animation-duration: 22s; }
+  .aurora .a3 { width: 70%; height: 50%; left: 20%; bottom: 10%; background: radial-gradient(circle, rgba(167,123,255,.35), transparent 65%); animation-duration: 26s; }
+  @keyframes drift { 0% { transform: translate(0,0) scale(1); } 100% { transform: translate(8%, 6%) scale(1.15); } }
+  .grid-bg { position: absolute; inset: 0; z-index: 0; background-image: linear-gradient(rgba(255,255,255,.035) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.035) 1px, transparent 1px); background-size: 28px 28px; mask-image: linear-gradient(to bottom, rgba(0,0,0,.9), transparent 55%); -webkit-mask-image: linear-gradient(to bottom, rgba(0,0,0,.9), transparent 55%); }
+
+  .scroll { position: relative; z-index: 1; height: 100%; overflow-y: auto; padding: 58px 18px 120px; scrollbar-width: none; }
+  .scroll::-webkit-scrollbar { display: none; }
+
+  .topbar { display: flex; align-items: center; justify-content: space-between; }
+  .eyebrow { font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: .2em; color: var(--mint); display: flex; align-items: center; gap: 8px; }
+  .live { width: 7px; height: 7px; border-radius: 50%; background: var(--mint); box-shadow: 0 0 10px var(--mint); animation: pulse 1.8s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: .35; transform: scale(.8); } }
+  .avatar { width: 40px; height: 40px; border-radius: 14px; display: grid; place-items: center; font-weight: 600; font-size: 14px; background: linear-gradient(135deg, rgba(92,255,200,.25), rgba(167,123,255,.25)); border: 1px solid var(--line); }
+  h1 { margin: 6px 0 2px; font-size: 30px; font-weight: 600; letter-spacing: -.02em; }
+  h1 em { font-style: normal; background: linear-gradient(90deg, var(--mint), var(--cyan)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .sub { margin: 0; font-size: 13px; color: var(--muted); }
+
+  .glass { position: relative; background: var(--glass); border-radius: 26px; backdrop-filter: blur(22px) saturate(140%); -webkit-backdrop-filter: blur(22px) saturate(140%); border: 1px solid var(--line); }
+  .glass.glow::before { content: ''; position: absolute; inset: -1px; border-radius: inherit; padding: 1px; background: linear-gradient(135deg, rgba(92,255,200,.6), rgba(56,217,255,.1) 40%, rgba(167,123,255,.5)); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; pointer-events: none; }
+
+  /* Réacteur d'énergie */
+  .reactor { margin-top: 18px; padding: 16px 14px; display: grid; grid-template-columns: 150px 1fr; gap: 12px; align-items: center; }
+  .rings { position: relative; width: 150px; height: 150px; }
+  .rings svg { position: absolute; inset: 0; transform: rotate(-90deg); overflow: visible; }
+  .ring-track { fill: none; stroke: rgba(255,255,255,.06); }
+  .ring-bar { fill: none; stroke-linecap: round; transition: stroke-dashoffset 1.6s cubic-bezier(.2,.8,.2,1); }
+  .core { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; }
+  .core b { display: block; font-family: 'JetBrains Mono', monospace; font-size: 26px; font-weight: 600; letter-spacing: -.03em; }
+  .core small { display: block; font-size: 10px; letter-spacing: .2em; color: var(--muted); margin-top: 2px; }
+  .core .left { font-family: 'JetBrains Mono', monospace; font-size: 10px; color: var(--mint); margin-top: 4px; }
+  .orbit { position: absolute; inset: -6px; border-radius: 50%; border: 1px dashed rgba(92,255,200,.18); animation: spin 30s linear infinite; }
+  .orbit::after { content: ''; position: absolute; top: -3px; left: 50%; width: 6px; height: 6px; border-radius: 50%; background: var(--mint); box-shadow: 0 0 12px var(--mint); }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .legend { display: grid; gap: 10px; }
+  .leg { display: grid; grid-template-columns: 10px 1fr auto; align-items: center; gap: 8px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; }
+  .leg span { font-size: 11px; color: var(--muted); white-space: nowrap; }
+  .leg b { font-family: 'JetBrains Mono', monospace; font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .leg i { font-style: normal; color: var(--muted); font-weight: 400; font-size: 10px; }
+  .bar { grid-column: 2 / 4; height: 3px; border-radius: 3px; background: rgba(255,255,255,.06); overflow: hidden; }
+  .bar div { height: 100%; border-radius: 3px; width: 0; transition: width 1.6s cubic-bezier(.2,.8,.2,1); }
+
+  .chips { display: flex; gap: 8px; margin-top: 14px; overflow-x: auto; scrollbar-width: none; }
+  .chip { flex-shrink: 0; padding: 10px 14px; border-radius: 16px; font-size: 12px; display: flex; align-items: center; gap: 8px; }
+  .chip b { font-family: 'JetBrains Mono', monospace; color: var(--mint); }
+
+  .section-title { margin: 26px 2px 10px; display: flex; justify-content: space-between; align-items: baseline; }
+  .section-title h2 { margin: 0; font-size: 16px; font-weight: 600; }
+  .section-title span { font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--muted); letter-spacing: .12em; }
+
+  /* Timeline des repas */
+  .timeline { position: relative; padding-left: 26px; }
+  .timeline::before { content: ''; position: absolute; left: 8px; top: 18px; bottom: 18px; width: 2px; background: linear-gradient(var(--mint), rgba(56,217,255,.4) 40%, rgba(255,255,255,.06) 60%); }
+  .meal { position: relative; margin-bottom: 12px; padding: 14px; }
+  .node { position: absolute; left: -24px; top: 20px; width: 16px; height: 16px; border-radius: 50%; border: 2px solid rgba(255,255,255,.18); background: var(--bg); }
+  .meal.done .node { border-color: var(--mint); background: var(--mint); box-shadow: 0 0 14px var(--mint); }
+  .meal.next .node { border-color: var(--cyan); box-shadow: 0 0 0 4px rgba(56,217,255,.15); animation: ping 2s ease-out infinite; }
+  @keyframes ping { 0% { box-shadow: 0 0 0 0 rgba(56,217,255,.5); } 100% { box-shadow: 0 0 0 12px rgba(56,217,255,0); } }
+  .meal-head { display: flex; align-items: center; gap: 12px; }
+  .meal-head .t { flex: 1; min-width: 0; }
+  .meal-head h3 { margin: 0; font-size: 15px; font-weight: 600; }
+  .meal-head p { margin: 2px 0 0; font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--muted); }
+  .badge { font-size: 11px; font-weight: 600; padding: 6px 10px; border-radius: 12px; }
+  .badge.ok { color: var(--mint); background: rgba(92,255,200,.1); border: 1px solid rgba(92,255,200,.3); }
+  .btn { border: 0; cursor: pointer; font-family: inherit; font-weight: 600; font-size: 12px; padding: 11px 14px; border-radius: 14px; color: #00140d; background: linear-gradient(135deg, var(--mint), var(--cyan)); box-shadow: 0 6px 24px rgba(92,255,200,.35); min-height: 44px; }
+  .btn:active { transform: scale(.97); }
+
+  .dish { position: relative; margin-top: 12px; height: 170px; border-radius: 20px; overflow: hidden; }
+  .dish img { width: 100%; height: 100%; object-fit: cover; transform: scale(1.04); transition: transform 6s ease; }
+  .dish:hover img { transform: scale(1.12); }
+  .dish::after { content: ''; position: absolute; inset: 0; background: linear-gradient(to top, rgba(4,6,10,.95) 5%, rgba(4,6,10,.2) 55%, transparent); }
+  .dish .over { position: absolute; left: 14px; right: 14px; bottom: 12px; z-index: 2; }
+  .dish .tag { position: absolute; top: 12px; left: 12px; z-index: 2; font-family: 'JetBrains Mono', monospace; font-size: 10px; letter-spacing: .16em; padding: 6px 10px; border-radius: 10px; background: rgba(4,6,10,.55); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,.12); color: var(--mint); }
+  .dish h4 { margin: 0; font-size: 18px; font-weight: 600; letter-spacing: -.01em; }
+  .dish .meta { margin-top: 6px; display: flex; gap: 10px; font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #cfd8e3; }
+  .scan { position: absolute; inset: 0; z-index: 1; background: linear-gradient(180deg, transparent, rgba(92,255,200,.18), transparent); height: 40%; animation: scan 3.5s ease-in-out infinite; mix-blend-mode: screen; }
+  @keyframes scan { 0% { transform: translateY(-100%); } 100% { transform: translateY(260%); } }
+
+  .mini { display: grid; grid-template-columns: repeat(3,1fr); gap: 6px; margin-top: 10px; }
+  .mini div { padding: 8px; border-radius: 12px; background: rgba(255,255,255,.035); border: 1px solid var(--line); text-align: center; }
+  .mini b { display: block; font-family: 'JetBrains Mono', monospace; font-size: 13px; }
+  .mini span { font-size: 10px; color: var(--muted); letter-spacing: .1em; }
+
+  /* Score */
+  .score { margin-top: 4px; padding: 16px; display: flex; align-items: center; gap: 14px; }
+  .spark { flex: 1; height: 54px; }
+  .score b { font-family: 'JetBrains Mono', monospace; font-size: 34px; font-weight: 600; background: linear-gradient(90deg, var(--mint), var(--cyan)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .score small { display: block; font-size: 11px; color: var(--muted); letter-spacing: .14em; }
+
+  /* Barre de navigation flottante */
+  .dock { position: absolute; left: 14px; right: 14px; bottom: 18px; z-index: 20; display: flex; justify-content: space-around; padding: 10px 6px; border-radius: 26px; background: rgba(12,16,22,.72); backdrop-filter: blur(24px) saturate(160%); -webkit-backdrop-filter: blur(24px) saturate(160%); border: 1px solid rgba(255,255,255,.1); box-shadow: 0 20px 50px rgba(0,0,0,.6); }
+  .dock button { background: none; border: 0; color: var(--muted); display: flex; flex-direction: column; align-items: center; gap: 4px; font-family: inherit; font-size: 10px; min-width: 52px; min-height: 44px; justify-content: center; cursor: pointer; }
+  .dock button svg { width: 22px; height: 22px; }
+  .dock button.on { color: var(--text); }
+  .dock button.on svg { color: var(--mint); filter: drop-shadow(0 0 8px rgba(92,255,200,.8)); }
+  .dock button.on::after { content: ''; width: 4px; height: 4px; border-radius: 50%; background: var(--mint); box-shadow: 0 0 8px var(--mint); }
+
+  .caption { max-width: 360px; color: #b9c4d2; }
+  .caption h2 { font-size: 28px; margin: 0 0 10px; font-weight: 600; letter-spacing: -.02em; }
+  .caption p { font-size: 14px; line-height: 1.7; color: #8793a3; }
+  .caption li { font-size: 14px; line-height: 1.9; color: #b9c4d2; }
+  .caption li b { color: var(--mint); font-weight: 600; }
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="phone">
+    <div class="screen">
+      <div class="notch"></div>
+      <div class="aurora"><span class="a1"></span><span class="a2"></span><span class="a3"></span></div>
+      <div class="grid-bg"></div>
+
+      <div class="scroll">
+        <div class="topbar">
+          <div class="eyebrow"><span class="live"></span>MER 02.12 · 14:48 · SYNC</div>
+          <div class="avatar">LB</div>
+        </div>
+        <h1>Bonjour <em>Luca</em></h1>
+        <p class="sub">Mode Standard · Semaine 3 du programme</p>
+
+        <section class="glass glow reactor" aria-label="Énergie du jour">
+          <div class="rings">
+            <div class="orbit"></div>
+            <svg viewBox="0 0 172 172">
+              <defs>
+                <linearGradient id="gK" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5cffc8"/><stop offset="1" stop-color="#38d9ff"/></linearGradient>
+                <linearGradient id="gP" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a77bff"/><stop offset="1" stop-color="#ff5c8a"/></linearGradient>
+                <linearGradient id="gG" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffc561"/><stop offset="1" stop-color="#ff8a5c"/></linearGradient>
+                <filter id="glow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="3.5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+              </defs>
+              <circle class="ring-track" cx="86" cy="86" r="76" stroke-width="10"/>
+              <circle class="ring-bar" id="rK" cx="86" cy="86" r="76" stroke-width="10" stroke="url(#gK)" filter="url(#glow)"/>
+              <circle class="ring-track" cx="86" cy="86" r="60" stroke-width="8"/>
+              <circle class="ring-bar" id="rP" cx="86" cy="86" r="60" stroke-width="8" stroke="url(#gP)" filter="url(#glow)"/>
+              <circle class="ring-track" cx="86" cy="86" r="46" stroke-width="7"/>
+              <circle class="ring-bar" id="rG" cx="86" cy="86" r="46" stroke-width="7" stroke="url(#gG)" filter="url(#glow)"/>
+            </svg>
+            <div class="core"><div><b id="kcal">0</b><small>KCAL</small><div class="left">reste 1 571</div></div></div>
+          </div>
+          <div class="legend">
+            <div class="leg"><span class="dot" style="background:#5cffc8;box-shadow:0 0 8px #5cffc8"></span><span>Énergie</span><b>656<i>/2227</i></b><div class="bar"><div data-w="29" style="background:linear-gradient(90deg,#5cffc8,#38d9ff)"></div></div></div>
+            <div class="leg"><span class="dot" style="background:#a77bff;box-shadow:0 0 8px #a77bff"></span><span>Protéines</span><b>38<i>/171g</i></b><div class="bar"><div data-w="22" style="background:linear-gradient(90deg,#a77bff,#ff5c8a)"></div></div></div>
+            <div class="leg"><span class="dot" style="background:#ffc561;box-shadow:0 0 8px #ffc561"></span><span>Glucides</span><b>114<i>/272g</i></b><div class="bar"><div data-w="42" style="background:linear-gradient(90deg,#ffc561,#ff8a5c)"></div></div></div>
+            <div class="leg"><span class="dot" style="background:#38d9ff;box-shadow:0 0 8px #38d9ff"></span><span>Lipides</span><b>7<i>/52g</i></b><div class="bar"><div data-w="13" style="background:#38d9ff"></div></div></div>
+          </div>
+        </section>
+
+        <div class="chips">
+          <div class="chip glass">Score du jour <b>82</b></div>
+          <div class="chip glass">Série <b>5 j</b></div>
+          <div class="chip glass">Hydratation <b>1,2 L</b></div>
+          <div class="chip glass">Vitamine D <b>✓</b></div>
+        </div>
+
+        <div class="section-title"><h2>Ta journée</h2><span>4 REPAS · 1 FAIT</span></div>
+        <div class="timeline">
+          <article class="meal glass done">
+            <span class="node"></span>
+            <div class="meal-head">
+              <div class="t"><h3>Petit déjeuner</h3><p>07:45 · 656 / 656 KCAL</p></div>
+              <span class="badge ok">Validé</span>
+            </div>
+          </article>
+
+          <article class="meal glass glow next">
+            <span class="node"></span>
+            <div class="meal-head">
+              <div class="t"><h3>Repas midi</h3><p>12:10 · 0 / 991 KCAL</p></div>
+              <button class="btn">Valider</button>
+            </div>
+            <div class="dish">
+              <img src="https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=800&h=500&q=75" alt="Poke bowl saumon et avocat" />
+              <div class="scan"></div>
+              <span class="tag">IA · CALÉE SUR TES BESOINS</span>
+              <div class="over">
+                <h4>Poke bowl saumon &amp; avocat</h4>
+                <div class="meta"><span>15 MIN</span><span>986 KCAL</span><span>P 50 · G 110 · L 38</span></div>
+              </div>
+            </div>
+            <div class="mini">
+              <div><b>175 g</b><span>SAUMON</span></div>
+              <div><b>320 g</b><span>RIZ</span></div>
+              <div><b>80 g</b><span>AVOCAT</span></div>
+            </div>
+          </article>
+
+          <article class="meal glass">
+            <span class="node"></span>
+            <div class="meal-head">
+              <div class="t"><h3>Goûter</h3><p>16:30 · 0 / 362 KCAL</p></div>
+              <button class="btn" style="background:rgba(255,255,255,.08);color:var(--text);box-shadow:none;border:1px solid var(--line)">Valider</button>
+            </div>
+          </article>
+
+          <article class="meal glass">
+            <span class="node"></span>
+            <div class="meal-head">
+              <div class="t"><h3>Repas soir</h3><p>19:45 · 0 / 753 KCAL</p></div>
+              <button class="btn" style="background:rgba(255,255,255,.08);color:var(--text);box-shadow:none;border:1px solid var(--line)">Valider</button>
+            </div>
+          </article>
+        </div>
+
+        <div class="section-title"><h2>Assiduité</h2><span>14 JOURS</span></div>
+        <section class="glass glow score">
+          <div><b>82</b><small>MOYENNE 7 J</small></div>
+          <svg class="spark" viewBox="0 0 200 54" preserveAspectRatio="none">
+            <defs><linearGradient id="sp" x1="0" x2="1"><stop offset="0" stop-color="#a77bff"/><stop offset="1" stop-color="#5cffc8"/></linearGradient>
+            <linearGradient id="spf" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="rgba(92,255,200,.35)"/><stop offset="1" stop-color="rgba(92,255,200,0)"/></linearGradient></defs>
+            <path d="M0,40 L15,34 L30,38 L45,26 L60,30 L75,20 L90,24 L105,16 L120,22 L135,12 L150,16 L165,8 L180,12 L200,6 L200,54 L0,54 Z" fill="url(#spf)"/>
+            <path d="M0,40 L15,34 L30,38 L45,26 L60,30 L75,20 L90,24 L105,16 L120,22 L135,12 L150,16 L165,8 L180,12 L200,6" fill="none" stroke="url(#sp)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" filter="url(#glow)"/>
+            <circle cx="200" cy="6" r="3.5" fill="#5cffc8"/>
+          </svg>
+        </section>
+      </div>
+
+      <nav class="dock" aria-label="Navigation">
+        <button class="on" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>Journal</button>
+        <button><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/></svg>Plan</button>
+        <button><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 13.87A4 4 0 0 1 7.41 6a5.11 5.11 0 0 1 1.05-1.54 5 5 0 0 1 7.08 0A5.11 5.11 0 0 1 16.59 6 4 4 0 0 1 18 13.87V21H6Z"/><path d="M6 17h12"/></svg>Recettes</button>
+        <button><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m22 7-8.5 8.5-5-5L2 17"/><path d="M16 7h6v6"/></svg>Suivi</button>
+        <button><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>Profil</button>
+      </nav>
+    </div>
+  </div>
+
+  <div class="caption">
+    <h2>Direction « Cockpit »</h2>
+    <p>Prototype de l’écran Journal, avec les vraies données d’une journée type.</p>
+    <ul>
+      <li><b>Réacteur d’énergie</b> : 3 anneaux lumineux concentriques animés</li>
+      <li><b>Aurore</b> en mouvement lent et grille holographique</li>
+      <li><b>Verre dépoli</b> et contours lumineux dégradés</li>
+      <li><b>Timeline</b> des repas, prochain repas qui pulse</li>
+      <li><b>Photo du plat</b> avec balayage « scan IA »</li>
+      <li><b>Dock flottant</b> avec icône active lumineuse</li>
+    </ul>
+  </div>
+</div>
+<script>
+  const set = (id, r, pct) => { const c = 2 * Math.PI * r; const el = document.getElementById(id); el.style.strokeDasharray = c; el.style.strokeDashoffset = c; requestAnimationFrame(() => setTimeout(() => { el.style.strokeDashoffset = c * (1 - pct); }, 250)); };
+  set('rK', 76, 0.29); set('rP', 60, 0.22); set('rG', 46, 0.42);
+  document.querySelectorAll('.bar div').forEach(b => setTimeout(() => { b.style.width = b.dataset.w + '%'; }, 300));
+  const k = document.getElementById('kcal'); const end = 656; const t0 = performance.now();
+  const tick = t => { const p = Math.min(1, (t - t0) / 1600); k.textContent = Math.round(end * (1 - Math.pow(1 - p, 3))); if (p < 1) requestAnimationFrame(tick); };
+  requestAnimationFrame(tick);
+</script>
+</body>
+</html>

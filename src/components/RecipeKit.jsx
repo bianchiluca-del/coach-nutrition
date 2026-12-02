@@ -25,7 +25,7 @@ export function RecipeImage({ recipe, width = 640, className = '', rounded = 'ro
   const src = recipePhoto(recipe.id, width);
   if (!src || failed) {
     return (
-      <div className={`flex items-center justify-center bg-gradient-to-br from-stone-100 to-stone-200 text-stone-400 ${rounded} ${className}`} aria-hidden="true">
+      <div className={`flex items-center justify-center bg-white/[0.06] text-stone-400 ${rounded} ${className}`} aria-hidden="true">
         <UtensilsCrossed size={28} strokeWidth={1.6} />
       </div>
     );
@@ -182,10 +182,10 @@ const NO_AVOID = [];
 function MealRing({ pct, state }) {
   const r = 15;
   const circ = 2 * Math.PI * r;
-  const color = state === 'skip' ? '#a8a29e' : pct > 1.1 ? '#e11d48' : '#059669';
+  const color = state === 'skip' ? '#6c7888' : pct > 1.1 ? '#ff5c8a' : '#5cffc8';
   return (
     <svg viewBox="0 0 38 38" className="h-10 w-10 shrink-0 -rotate-90" aria-hidden="true">
-      <circle cx="19" cy="19" r={r} fill="none" stroke="#f5f5f4" strokeWidth="5" />
+      <circle cx="19" cy="19" r={r} fill="none" stroke="rgba(255,255,255,.08)" strokeWidth="5" />
       <circle cx="19" cy="19" r={r} fill="none" stroke={color} strokeWidth="5" strokeLinecap="round" strokeDasharray={circ} strokeDashoffset={circ * (1 - Math.min(1, pct))} className="transition-all duration-500" />
     </svg>
   );
@@ -238,8 +238,9 @@ export function PlanMealCard({ meal, preferences, dateKey, onUseRecipe, avoid = 
         <div className="p-4 pt-3">
           <button type="button" onClick={() => setOpenRecipe(featured)} className="group relative block w-full overflow-hidden rounded-2xl text-left">
             <RecipeImage recipe={featured.recipe} width={720} rounded="rounded-2xl" className="h-48 w-full sm:h-60" />
-            <span className="pointer-events-none absolute inset-0 rounded-2xl bg-gradient-to-t from-black/75 via-black/15 to-transparent" />
-            <span className="absolute left-3 top-3 rounded-full bg-white/95 px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.14em] text-stone-800">Suggestion du jour</span>
+            <span className="pointer-events-none absolute inset-0 overflow-hidden rounded-2xl"><span className="ck-scan" /></span>
+            <span className="pointer-events-none absolute inset-0 rounded-2xl bg-gradient-to-t from-[rgba(4,6,10,0.95)] via-[rgba(4,6,10,0.2)] to-transparent" />
+            <span className="absolute left-3 top-3 rounded-[10px] border border-white/15 bg-[rgba(4,6,10,0.55)] px-2.5 py-1 font-mono text-[10px] font-semibold tracking-[0.16em] text-[#5cffc8] backdrop-blur-md">IA · CALÉE SUR TES BESOINS</span>
             <span className="absolute inset-x-0 bottom-0 p-3.5 text-white">
               <span className="block font-display text-xl font-semibold leading-tight">{featured.recipe.name}</span>
               <span className="mt-1.5 flex flex-wrap items-center gap-2 text-[11px] font-medium text-white/85"><span className="inline-flex items-center gap-1"><Clock size={11} /> {featured.recipe.minutes} min</span><span className="tabular-nums">{featured.totals.cal} kcal</span><FitBadge fit={featured.fit} light /></span>

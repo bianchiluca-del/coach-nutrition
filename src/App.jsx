@@ -1173,41 +1173,75 @@ const RemainingDisplay = ({ value, unit, label, color }) => {
   );
 };
 
-// Résumé du jour compact : 4 rondelles d'évolution + ce qu'il reste.
-const SUMMARY_RINGS = [
-  { key: 'cal', label: 'Kcal', unit: '', color: '#1c1917' },
-  { key: 'p', label: 'Protéines', unit: 'g', color: '#059669' },
-  { key: 'g', label: 'Glucides', unit: 'g', color: '#d97706' },
-  { key: 'l', label: 'Lipides', unit: 'g', color: '#0284c7' },
+// Réacteur d'énergie : 3 anneaux lumineux concentriques (kcal, protéines,
+// glucides) + légende avec les 4 macros, ce qui est mangé et ce qu'il reste.
+const REACTOR_RINGS = [
+  { key: 'cal', r: 76, w: 10, grad: ['#5cffc8', '#38d9ff'] },
+  { key: 'p', r: 60, w: 8, grad: ['#a77bff', '#ff5c8a'] },
+  { key: 'g', r: 46, w: 7, grad: ['#ffc561', '#ff8a5c'] },
 ];
-const DaySummaryBar = ({ consumed, target, remaining, title = 'Ta journée' }) => (
-  <section className="mb-3 rounded-3xl border border-stone-200 bg-white p-3 shadow-sm" aria-label={title}>
-    <div className="grid grid-cols-4 gap-1">
-      {SUMMARY_RINGS.map(({ key, label, unit, color }) => {
-        const goal = Number(target?.[key]) || 0;
-        const eaten = Number(consumed?.[key]) || 0;
-        const left = Number(remaining?.[key]) || 0;
-        const over = eaten > goal * 1.05 && goal > 0;
-        const r = 22;
-        const circ = 2 * Math.PI * r;
-        const pct = goal > 0 ? Math.min(1, eaten / goal) : 0;
-        return (
-          <div key={key} className="flex min-w-0 flex-col items-center text-center">
-            <div className="relative h-[58px] w-[58px]">
-              <svg viewBox="0 0 58 58" className="h-full w-full -rotate-90" aria-hidden="true">
-                <circle cx="29" cy="29" r={r} fill="none" stroke={over ? '#fecdd3' : '#f5f5f4'} strokeWidth="6" />
-                <circle cx="29" cy="29" r={r} fill="none" stroke={over ? '#e11d48' : color} strokeWidth="6" strokeLinecap="round" strokeDasharray={circ} strokeDashoffset={circ * (1 - pct)} className="transition-all duration-700 ease-out" />
-              </svg>
-              <span className="absolute inset-0 flex items-center justify-center text-[13px] font-extrabold tabular-nums text-stone-900">{Math.round(eaten)}</span>
+const REACTOR_LEGEND = [
+  { key: 'cal', label: 'Énergie', unit: '', color: '#5cffc8', bar: 'linear-gradient(90deg,#5cffc8,#38d9ff)' },
+  { key: 'p', label: 'Protéines', unit: 'g', color: '#a77bff', bar: 'linear-gradient(90deg,#a77bff,#ff5c8a)' },
+  { key: 'g', label: 'Glucides', unit: 'g', color: '#ffc561', bar: 'linear-gradient(90deg,#ffc561,#ff8a5c)' },
+  { key: 'l', label: 'Lipides', unit: 'g', color: '#38d9ff', bar: '#38d9ff' },
+];
+const DaySummaryBar = ({ consumed, target, remaining, title = 'Ta journée' }) => {
+  const [ready, setReady] = useState(false);
+  useEffect(() => { const t = setTimeout(() => setReady(true), 120); return () => clearTimeout(t); }, []);
+  const pct = key => { const goal = Number(target?.[key]) || 0; return goal > 0 ? Math.min(1, (Number(consumed?.[key]) || 0) / goal) : 0; };
+  const over = key => { const goal = Number(target?.[key]) || 0; return goal > 0 && (Number(consumed?.[key]) || 0) > goal * 1.05; };
+  const leftCal = Math.round(Number(remaining?.cal) || 0);
+  return (
+    <section className="ck-glow mb-3 grid grid-cols-[136px_1fr] items-center gap-3 rounded-[26px] border border-white/10 bg-white/[0.045] p-3.5 backdrop-blur-xl" aria-label={title}>
+      <div className="relative h-[136px] w-[136px]">
+        <div className="pointer-events-none absolute -inset-1 rounded-full border border-dashed border-emerald-300/20" style={{ animation: 'ck-spin 30s linear infinite' }}>
+          <span className="absolute -top-[3px] left-1/2 h-1.5 w-1.5 rounded-full bg-[#5cffc8] shadow-[0_0_10px_#5cffc8]" />
+        </div>
+        <svg viewBox="0 0 172 172" className="absolute inset-0 h-full w-full -rotate-90 overflow-visible" aria-hidden="true">
+          <defs>
+            {REACTOR_RINGS.map(ring => (
+              <linearGradient key={ring.key} id={`ck-r-${ring.key}`} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor={ring.grad[0]} /><stop offset="1" stopColor={ring.grad[1]} /></linearGradient>
+            ))}
+            <filter id="ck-glow-f" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="3" result="b" /><feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge></filter>
+          </defs>
+          {REACTOR_RINGS.map(ring => {
+            const circ = 2 * Math.PI * ring.r;
+            return (
+              <g key={ring.key}>
+                <circle cx="86" cy="86" r={ring.r} fill="none" stroke="rgba(255,255,255,.07)" strokeWidth={ring.w} />
+                <circle cx="86" cy="86" r={ring.r} fill="none" stroke={over(ring.key) ? '#ff5c8a' : `url(#ck-r-${ring.key})`} strokeWidth={ring.w} strokeLinecap="round" strokeDasharray={circ} strokeDashoffset={circ * (1 - (ready ? pct(ring.key) : 0))} filter="url(#ck-glow-f)" style={{ transition: 'stroke-dashoffset 1.4s cubic-bezier(.2,.8,.2,1)' }} />
+              </g>
+            );
+          })}
+        </svg>
+        <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
+          <span className="font-mono text-[24px] font-semibold leading-none tracking-tight text-[#eef3f8]">{Math.round(Number(consumed?.cal) || 0)}</span>
+          <span className="mt-1 text-[10px] tracking-[0.2em] text-[#93a0b0]">KCAL</span>
+          <span className={`mt-1 font-mono text-[10px] ${leftCal < 0 ? 'text-[#ff8fae]' : 'text-[#5cffc8]'}`}>{leftCal < 0 ? `+${-leftCal} en trop` : `reste ${leftCal}`}</span>
+        </div>
+      </div>
+      <div className="grid min-w-0 gap-2.5">
+        {REACTOR_LEGEND.map(({ key, label, unit, color, bar }) => {
+          const eaten = Math.round(Number(consumed?.[key]) || 0);
+          const goal = Math.round(Number(target?.[key]) || 0);
+          const left = Number(remaining?.[key]) || 0;
+          return (
+            <div key={key} className="min-w-0">
+              <div className="flex items-center gap-2">
+                <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: color, boxShadow: `0 0 8px ${color}` }} />
+                <span className="min-w-0 flex-1 truncate text-[11px] text-[#93a0b0]">{label}</span>
+                <span className="whitespace-nowrap font-mono text-[12px] font-semibold text-[#eef3f8]">{eaten}<span className="text-[10px] font-normal text-[#6c7888]">/{goal}{unit}</span></span>
+              </div>
+              <div className="mt-1 h-[3px] overflow-hidden rounded-full bg-white/[0.07]"><div className="h-full rounded-full" style={{ width: `${ready ? pct(key) * 100 : 0}%`, background: over(key) ? '#ff5c8a' : bar, transition: 'width 1.4s cubic-bezier(.2,.8,.2,1)' }} /></div>
+              {over(key) && <p className="mt-0.5 text-[10px] text-[#ff8fae]">+{Math.round(-left)}{unit} en trop</p>}
             </div>
-            <p className="mt-1 text-[11px] font-semibold text-stone-700">{label}</p>
-            <p className={`text-[11px] tabular-nums ${over ? 'font-semibold text-rose-600' : 'text-stone-500'}`}>{over ? `+${Math.round(-left)}${unit} en trop` : `reste ${Math.round(Math.max(0, left))}${unit}`}</p>
-          </div>
-        );
-      })}
-    </div>
-  </section>
-);
+          );
+        })}
+      </div>
+    </section>
+  );
+};
 
 const ObservationCard = ({ severity, title, description }) => {
   const cfg = {
@@ -2603,17 +2637,20 @@ const BottomNav = ({ active, onChange }) => {
     { id: 'settings', Icon: Settings, label: 'Réglages' },
   ];
   return (
-    <nav className="fixed bottom-0 left-0 right-0 z-50 border-t border-stone-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md">
-      <div className="flex items-stretch justify-around max-w-lg mx-auto">
-        {items.map(({ id, Icon, label }) => (
-          <button key={id} onClick={() => onChange(id)} aria-current={active === id ? 'page' : undefined}
-            className={`relative flex min-h-[56px] min-w-0 flex-1 flex-col items-center justify-center gap-1 px-1 py-2 transition-colors ${active === id ? 'text-stone-900' : 'text-stone-400'}`}
-          >
-            {active === id && <div className="absolute top-0 left-1/2 h-0.5 w-8 -translate-x-1/2 rounded-full bg-stone-900" />}
-            <Icon size={21} strokeWidth={active === id ? 2.3 : 1.8} />
-            <span className={`text-[10px] leading-none ${active === id ? 'font-bold' : 'font-medium'}`}>{label}</span>
-          </button>
-        ))}
+    <nav className="fixed inset-x-0 bottom-0 z-50 px-3" style={{ paddingBottom: 'max(10px, env(safe-area-inset-bottom))' }} aria-label="Navigation principale">
+      <div className="mx-auto flex max-w-lg items-stretch justify-around rounded-[26px] border border-white/10 bg-[rgba(12,16,22,0.78)] px-1 py-1.5 shadow-[0_20px_50px_rgba(0,0,0,0.6)] backdrop-blur-2xl">
+        {items.map(({ id, Icon, label }) => {
+          const on = active === id;
+          return (
+            <button key={id} onClick={() => onChange(id)} aria-current={on ? 'page' : undefined}
+              className={`relative flex min-h-[52px] min-w-0 flex-1 flex-col items-center justify-center gap-1 px-0.5 transition-colors ${on ? 'text-[#eef3f8]' : 'text-[#7d8998]'}`}
+            >
+              <Icon size={21} strokeWidth={on ? 2.2 : 1.8} className={on ? 'text-[#5cffc8] drop-shadow-[0_0_8px_rgba(92,255,200,0.85)]' : ''} />
+              <span className={`text-[10px] leading-none ${on ? 'font-semibold' : 'font-medium'}`}>{label}</span>
+              {on && <span className="absolute bottom-0.5 h-1 w-1 rounded-full bg-[#5cffc8] shadow-[0_0_8px_#5cffc8]" />}
+            </button>
+          );
+        })}
       </div>
     </nav>
   );
@@ -4591,7 +4628,7 @@ RÈGLES
   const stateChanged = changesSinceAnalysis > 0;
 
   return (
-    <div className="min-h-screen bg-stone-50 p-3 sm:p-6">
+    <div className="cockpit-page min-h-screen bg-stone-50 p-3 sm:p-6">
       <div className="max-w-3xl mx-auto pb-24 safe-bottom">
         {previewMode && (
           <div className="mb-3 flex items-center justify-between gap-3 rounded-2xl border border-violet-200 bg-violet-50 p-3 shadow-sm">
@@ -4605,14 +4642,16 @@ RÈGLES
         {/* Header */}
         <div className="flex items-center justify-between mb-3 px-1">
           <div>
-            <p className="flex flex-wrap items-center gap-x-2 text-[11px] font-bold uppercase tracking-[0.16em] text-stone-500">
-              <span>{currentTime.toLocaleDateString('fr-FR', { weekday: 'long' })} {dateLabel} · {timeLabel}</span>
+            <p className="flex flex-wrap items-center gap-x-2 font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-[#5cffc8]">
+              <span className="ck-live" aria-hidden="true" />
+              <span>{currentTime.toLocaleDateString('fr-FR', { weekday: 'short' })} {dateLabel} · {timeLabel}</span>
               <span className={`inline-flex items-center gap-1 normal-case tracking-normal font-semibold ${syncState === 'synced' ? 'text-emerald-700' : syncState === 'offline' ? 'text-amber-700' : 'text-stone-400'}`}>
                 <span className={`h-1.5 w-1.5 rounded-full ${syncState === 'synced' ? 'bg-emerald-500' : syncState === 'offline' ? 'bg-amber-500' : 'bg-stone-300'}`} />
                 {syncState === 'synced' ? 'Sauvegardé' : syncState === 'offline' ? 'Hors ligne' : syncState === 'saving' ? 'Sauvegarde…' : syncState === 'preview' ? 'Aperçu local' : 'Synchronisation…'}
               </span>
             </p>
-            <h1 className="mt-0.5 font-display text-[26px] font-semibold leading-tight text-stone-900">Ton journal</h1>
+            <h1 className="mt-1 font-display text-[28px] font-semibold leading-tight text-stone-900">Bonjour <span className="ck-gradient-text">{BASE_PROFILE[accountProfileId]?.name || ''}</span></h1>
+            <p className="text-[13px] text-stone-500">Mode {user.modeLabel} · ton journal du jour</p>
           </div>
           <div className="flex items-center gap-1">
             <button
@@ -4694,9 +4733,20 @@ RÈGLES
         <DaySummaryBar consumed={consumed} target={target} remaining={remaining} />
         <div className="mb-4">
 
-              <div className="space-y-2">
-                {plan.map(meal => (
-                  <React.Fragment key={meal.id}>
+              <div className="mb-2 mt-5 flex items-baseline justify-between px-1">
+                <h2 className="text-base font-semibold text-stone-900">Ta journée</h2>
+                <span className="font-mono text-[11px] tracking-[0.12em] text-stone-500">{plan.filter(m => !m.conditional).length} REPAS · {plan.filter(m => !m.conditional && m.items.length && m.items.every(i => status[`${m.id}-${i.id}`])).length} FAIT{plan.filter(m => !m.conditional && m.items.length && m.items.every(i => status[`${m.id}-${i.id}`])).length > 1 ? 'S' : ''}</span>
+              </div>
+              <div className="relative space-y-2 pl-7">
+                <span className="pointer-events-none absolute bottom-6 left-[9px] top-6 w-0.5 rounded-full bg-gradient-to-b from-[#5cffc8] via-[rgba(56,217,255,0.35)] to-white/5" aria-hidden="true" />
+                {plan.map((meal, mealIndex) => {
+                  const mealDone = meal.items.length > 0 && meal.items.every(item => status[`${meal.id}-${item.id}`]);
+                  const nextIndex = plan.findIndex(row => !row.conditional && !(row.items.length > 0 && row.items.every(item => status[`${row.id}-${item.id}`])));
+                  const isNext = mealIndex === nextIndex;
+                  return (
+                  <div key={meal.id} className="relative">
+                  <span aria-hidden="true" className={`absolute -left-[26px] top-5 h-4 w-4 rounded-full border-2 ${mealDone ? 'border-[#5cffc8] bg-[#5cffc8] shadow-[0_0_14px_#5cffc8]' : isNext ? 'border-[#38d9ff] bg-[#04060a]' : 'border-white/20 bg-[#04060a]'}`} style={isNext ? { animation: 'ck-ping 2s ease-out infinite' } : undefined} />
+                  <div className={isNext ? 'ck-glow rounded-2xl' : ''}>
                   <MealCard
                     meal={meal}
                     status={status}
@@ -4719,8 +4769,10 @@ RÈGLES
                   {!meal.conditional && !meal.items.some(item => status[`${meal.id}-${item.id}`] === 'done') && mealMacros(meal).cal >= 60 && (
                     <MealRecipeStrip meal={meal} preferences={recipePreferences} dateKey={localDateKey()} avoid={journalAvoidLists[meal.id]} onUseRecipe={applyRecipeToMeal} />
                   )}
-                  </React.Fragment>
-                ))}          {(() => {
+                  </div>
+                  </div>
+                  );
+                })}          {(() => {
   const aiItems = plan.flatMap(m => m.items
     .filter(i => i.aiAdded)
     .map(i => ({ ...i, mealId: m.id, mealName: m.name }))
