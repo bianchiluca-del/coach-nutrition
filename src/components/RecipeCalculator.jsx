@@ -4,9 +4,9 @@ import { FILTERS, dynamicMealTarget, mealMacros, slotForMeal, suggestRecipes } f
 import { MacroSummary, RecipeDetailSheet, RecipeRow } from './RecipeKit.jsx';
 
 const SOURCE_OPTIONS = [
-  ['dynamic', 'Selon ce qu’il me reste'],
-  ['plan', 'Selon mon plan'],
-  ['manual', 'Macros libres'],
+  ['dynamic', 'Selon ce qu’il me reste', 'Selon ce qu’il lui reste'],
+  ['plan', 'Selon mon plan', 'Selon son plan'],
+  ['manual', 'Macros libres', 'Macros libres'],
 ];
 
 const toNumber = value => {
@@ -14,7 +14,9 @@ const toNumber = value => {
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
 };
 
-export default function RecipeCalculator({ plan = [], basePlan = [], status = {}, consumed, dayTarget, preferences, onUseRecipe }) {
+// clientName : affichage côté coach (lecture seule, textes à la 3e personne).
+export default function RecipeCalculator({ plan = [], basePlan = [], status = {}, consumed, dayTarget, preferences, onUseRecipe, clientName }) {
+  const coach = Boolean(clientName);
   const meals = useMemo(() => (basePlan.length ? basePlan : plan).filter(meal => !meal.conditional && mealMacros(meal).cal > 0), [basePlan, plan]);
   const firstOpenMeal = useMemo(() => {
     const taken = meal => (plan.find(row => row.id === meal.id)?.items || []).some(item => status[`${meal.id}-${item.id}`] === 'done');
@@ -43,7 +45,7 @@ export default function RecipeCalculator({ plan = [], basePlan = [], status = {}
   const nearlyDone = source === 'dynamic' && dynamic && dynamic.remaining.cal < 150;
   const alreadyLogged = meal && (plan.find(row => row.id === meal.id)?.items || []).some(item => status[`${meal.id}-${item.id}`] === 'done');
 
-  if (!meal) return <p className="rounded-2xl bg-white p-6 text-center text-sm text-slate-500">Ton plan doit être créé pour utiliser le calculateur.</p>;
+  if (!meal) return <p className="rounded-2xl bg-white p-6 text-center text-sm text-slate-500">{coach ? 'Le plan de ce client n’est pas encore créé.' : 'Ton plan doit être créé pour utiliser le calculateur.'}</p>;
 
   const toggleFilter = id => setFilters(current => current.includes(id) ? current.filter(item => item !== id) : [...current, id]);
   const useRecipe = fitted => {
@@ -58,8 +60,8 @@ export default function RecipeCalculator({ plan = [], basePlan = [], status = {}
     <div className="space-y-4 pb-28 pt-2">
       <header className="px-1 pt-1">
         <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.16em] text-stone-500"><ChefHat size={14} /> Calculateur de recettes</p>
-        <h1 className="mt-1 font-display text-[26px] font-semibold leading-tight text-stone-900">Que veux-tu manger ?</h1>
-        <p className="mt-1 text-sm text-stone-500">Choisis ton repas : les quantités de chaque recette s’ajustent à ce qu’il te reste à manger aujourd’hui.</p>
+        <h1 className="mt-1 font-display text-[26px] font-semibold leading-tight text-stone-900">{coach ? `Recettes de ${clientName}` : 'Que veux-tu manger ?'}</h1>
+        <p className="mt-1 text-sm text-stone-500">{coach ? 'Exactement ce que voit ton client : quantités calées sur ses besoins, ce qu’il a déjà noté aujourd’hui et ses exclusions. Lecture seule.' : 'Choisis ton repas : les quantités de chaque recette s’ajustent à ce qu’il te reste à manger aujourd’hui.'}</p>
       </header>
 
       <section className="space-y-4 rounded-3xl border border-stone-200 bg-white p-4 shadow-sm">
@@ -73,9 +75,9 @@ export default function RecipeCalculator({ plan = [], basePlan = [], status = {}
         <div>
           <p className="mb-2 text-[11px] font-bold uppercase tracking-[0.14em] text-stone-400">Calculer</p>
           <div className="grid grid-cols-3 gap-1 rounded-2xl bg-stone-100 p-1">
-            {SOURCE_OPTIONS.map(([id, label]) => <button key={id} type="button" onClick={() => setSource(id)} className={`min-h-11 rounded-xl px-1 text-[11px] font-bold leading-tight ${source === id ? 'bg-white text-stone-900 shadow-sm' : 'text-stone-500'}`}>{label}</button>)}
+            {SOURCE_OPTIONS.map(([id, label, coachLabel]) => <button key={id} type="button" onClick={() => setSource(id)} className={`min-h-11 rounded-xl px-1 text-[11px] font-bold leading-tight ${source === id ? 'bg-white text-stone-900 shadow-sm' : 'text-stone-500'}`}>{coach ? coachLabel : label}</button>)}
           </div>
-          {source === 'dynamic' && dynamic && <p className="mt-2 text-[11px] text-slate-500">Il te reste {Math.max(0, Math.round(dynamic.remaining.cal))} kcal aujourd’hui, répartis sur {dynamic.openMeals} repas.</p>}
+          {source === 'dynamic' && dynamic && <p className="mt-2 text-[11px] text-slate-500">{coach ? 'Il lui reste' : 'Il te reste'} {Math.max(0, Math.round(dynamic.remaining.cal))} kcal aujourd’hui, répartis sur {dynamic.openMeals} repas.</p>}
           {source === 'manual' && (
             <div className="mt-3 grid grid-cols-3 gap-2">
               {[['p', 'Protéines'], ['g', 'Glucides'], ['l', 'Lipides']].map(([key, label]) => (
@@ -92,8 +94,8 @@ export default function RecipeCalculator({ plan = [], basePlan = [], status = {}
       </section>
 
       {confirmation && <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-3 text-sm font-semibold text-emerald-700" role="status">✅ {confirmation}</div>}
-      {alreadyLogged && !confirmation && <div className="rounded-2xl border border-sky-200 bg-sky-50 p-3 text-sm text-sky-800">Tu as déjà noté quelque chose pour ce repas. Une recette choisie ici remplacera ce qui n’a pas encore été coché, ainsi qu’une recette déjà choisie pour ce repas.</div>}
-      {nearlyDone && <div className="rounded-2xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">Tu as presque atteint ta cible du jour. Si tu as encore faim, privilégie des légumes et une source de protéines maigre.</div>}
+      {alreadyLogged && !confirmation && <div className="rounded-2xl border border-sky-200 bg-sky-50 p-3 text-sm text-sky-800">{coach ? 'Ce repas est déjà noté dans son journal.' : 'Tu as déjà noté quelque chose pour ce repas. Une recette choisie ici remplacera ce qui n’a pas encore été coché, ainsi qu’une recette déjà choisie pour ce repas.'}</div>}
+      {nearlyDone && <div className="rounded-2xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">{coach ? 'Sa cible du jour est presque atteinte.' : 'Tu as presque atteint ta cible du jour. Si tu as encore faim, privilégie des légumes et une source de protéines maigre.'}</div>}
 
       <section className="space-y-3">
         <div className="flex items-center gap-2 rounded-2xl border border-stone-200 bg-white px-3"><Search size={17} className="text-slate-400" /><input value={query} onChange={event => setQuery(event.target.value)} placeholder="Chercher une recette ou un ingrédient…" className="min-h-12 min-w-0 flex-1 bg-transparent text-base outline-none" /></div>

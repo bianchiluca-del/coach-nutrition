@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, CalendarDays, Check, ClipboardList, Loader2, MessageCircle, Ruler, Send, ShieldCheck, Utensils } from 'lucide-react';
+import { ArrowLeft, CalendarDays, Check, ChefHat, ClipboardList, Loader2, MessageCircle, Ruler, Send, ShieldCheck, Utensils } from 'lucide-react';
 import { createCoachClientUpdate, loadCoachClientFile } from '../lib/coachAccess';
 import { buildPreferences, featuredAvoidLists } from '../lib/recipeEngine.js';
 import { localDateKey } from '../lib/date';
 import { MacroSummary, MealIcon, PlanMealCard, RecipeImage } from './RecipeKit.jsx';
 import { RECIPES } from '../lib/recipeData.js';
 import AdherencePanel from './AdherencePanel.jsx';
+import RecipeCalculator from './RecipeCalculator.jsx';
 import SupplementsCard from './SupplementsCard.jsx';
 import { buildAdherenceHistory, dayAdherence, targetForPlan } from '../lib/adherence.js';
 
@@ -145,6 +146,14 @@ export default function CoachClientFile({ client, onBack }) {
   const currentMode = file?.preferences?.current_mode_id || 'standard';
   const latestDaily = (file?.daily || []).find(row => row.mode_id === currentMode) || file?.daily?.[0];
   const latestConsumed = consumedMacros(latestDaily);
+  // Calculateur côté coach : la journée d'aujourd'hui du client (ou son plan vierge).
+  const calculatorData = useMemo(() => {
+    const mode = Object.values(file?.profile?.plan_modes_json || {}).find(item => item.id === currentMode);
+    const basePlan = Array.isArray(mode?.plan) ? mode.plan : [];
+    const todayRow = (file?.daily || []).find(row => row.mode_id === currentMode && row.date_key === localDateKey());
+    const plan = Array.isArray(todayRow?.plan_json) && todayRow.plan_json.length ? todayRow.plan_json : basePlan;
+    return { basePlan, plan, status: todayRow?.status_json || {}, consumed: todayRow ? consumedMacros(todayRow) : emptyMacros(), dayTarget: targetForPlan(basePlan) };
+  }, [file, currentMode]);
 
   const sendUpdate = async event => {
     event.preventDefault();
@@ -160,7 +169,7 @@ export default function CoachClientFile({ client, onBack }) {
   };
 
   const tabs = [
-    ['summary', 'Résumé', ClipboardList], ['plan', 'Plan', Utensils], ['journal', 'Journal', CalendarDays],
+    ['summary', 'Résumé', ClipboardList], ['plan', 'Plan', Utensils], ['recipes', 'Recettes', ChefHat], ['journal', 'Journal', CalendarDays],
     ['measures', 'Mesures', Ruler], ['updates', 'Coach', MessageCircle],
   ];
 
@@ -196,6 +205,8 @@ export default function CoachClientFile({ client, onBack }) {
       </div>}
 
       {!loading && file && tab === 'plan' && <div className="space-y-4">{planModes.map(mode => <section key={mode.id} className={`space-y-3 rounded-3xl border p-3 ${mode.id === currentMode ? 'border-violet-300 bg-violet-50/40 ring-2 ring-violet-100' : 'border-slate-200 bg-slate-50/60'}`}><div className="flex items-center justify-between px-1 pt-1"><h2 className="font-black text-slate-900">{mode.emoji} {mode.label}</h2>{mode.id === currentMode && <span className="rounded-full bg-violet-100 px-2 py-1 text-[10px] font-black text-violet-700">Mode actuel</span>}</div><MacroSummary values={mode.target || {}} compact />{(mode.plan || []).map(meal => <PlanMealCard key={`${mode.id}-${meal.id}`} meal={meal} preferences={recipePreferences} dateKey={planDateKey} avoid={avoidByMode[mode.id]?.[meal.id]} />)}</section>)}<SupplementsCard questionnaire={questionnaire} /></div>}
+
+      {!loading && file && tab === 'recipes' && <RecipeCalculator key={currentMode} plan={calculatorData.plan} basePlan={calculatorData.basePlan} status={calculatorData.status} consumed={calculatorData.consumed} dayTarget={calculatorData.dayTarget} preferences={recipePreferences} clientName={file?.profile?.display_name || client.display_name || client.label || 'ton client'} />}
 
       {!loading && file && tab === 'journal' && <div className="space-y-3">{(file.daily || []).length === 0 ? <p className="rounded-2xl bg-white p-8 text-center text-sm text-stone-500">Aucune journée synchronisée.</p> : (file.daily || []).map(row => <CoachDayCard key={`${row.date_key}-${row.mode_id}`} row={row} target={targetForMode(row.mode_id)} />)}</div>}
 
