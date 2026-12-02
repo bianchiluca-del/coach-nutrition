@@ -199,3 +199,9 @@ test('le calibrage ne crée pas de portions alimentaires aberrantes', () => {
     if (Number.isFinite(amount) && item.qty.includes('g')) assert.ok(amount <= 500, `${item.name}: ${item.qty}`);
   }
 });
+
+test('refuser le bœuf n’exclut pas les œufs du plan', async () => {
+  const { restrictionTagsFor, normalizeRestrictionText } = await import('../src/lib/foodRestrictions.js');
+  assert.equal(restrictionTagsFor(normalizeRestrictionText('Porc, bœuf.')).has('egg'), false);
+  assert.ok(restrictionTagsFor(normalizeRestrictionText('Œufs et lactose')).has('egg'));
+});

@@ -166,11 +166,13 @@ export function RecipeDetailSheet({ fitted, mealLabel, onClose, onUse, useLabel 
 
 // Carte d'un repas du plan : un vrai plat en vedette + 2 alternatives,
 // et la composition de base (quantités arrondies) repliable.
-export function PlanMealCard({ meal, preferences, dateKey, onUseRecipe }) {
+const NO_AVOID = [];
+
+export function PlanMealCard({ meal, preferences, dateKey, onUseRecipe, avoid = NO_AVOID }) {
   const [openRecipe, setOpenRecipe] = useState(null);
   const [showBase, setShowBase] = useState(false);
   const [shift, setShift] = useState(0);
-  const ideas = useMemo(() => ideasForMeal(meal, { preferences, dateKey: `${dateKey}-${shift}`, count: 3 }), [meal, preferences, dateKey, shift]);
+  const ideas = useMemo(() => ideasForMeal(meal, { preferences, dateKey: `${dateKey}-${shift}`, count: 3, avoid }), [meal, preferences, dateKey, shift, avoid]);
   const macros = mealMacros(meal);
   const featured = ideas[0];
   const items = (meal.items || []).filter(item => !item.aiAdded && !item.suppl);

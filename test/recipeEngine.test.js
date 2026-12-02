@@ -156,3 +156,37 @@ test('une recette garde toujours tous ses ingrédients (pas de curry coco sans c
     }
   }
 });
+
+test('les exclusions lisent des mots entiers (bœuf ≠ œuf, marathon ≠ thon)', () => {
+  const david = buildPreferences({ dislikedFoods: 'Porc, bœuf.' });
+  assert.equal(david.forbiddenTags.has('egg'), false);
+  assert.ok(RECIPES.some(recipe => recipeAllowed(recipe, david) && recipe.ingredients.some(item => item.food === 'eggs')));
+  assert.ok(RECIPES.filter(recipe => recipe.ingredients.some(item => item.food === 'leanBeef')).every(recipe => !recipeAllowed(recipe, david)));
+  assert.equal(buildPreferences({ medical: '', exclusions: 'Je cours le marathon, s’il te plaît' }).forbiddenTags.size, 0);
+  assert.equal(buildPreferences({ allergies: 'Aucune, problème possible, fromage bleu' }).forbiddenTags.size, 0);
+  assert.ok(buildPreferences({ allergies: 'Allergie au blé' }).forbiddenTags.has('gluten'));
+  assert.ok(buildPreferences({ allergies: 'fruits à coque' }).forbiddenTags.has('nuts'));
+  assert.ok(buildPreferences({ allergies: 'noisettes et arachides' }).forbiddenTags.has('nuts'));
+  assert.ok(buildPreferences({ allergies: 'Œufs' }).forbiddenTags.has('egg'));
+  const noPeppers = buildPreferences({ dislikedFoods: 'poivron' });
+  assert.ok(RECIPES.filter(recipe => recipe.ingredients.some(item => item.food === 'peppers')).every(recipe => !recipeAllowed(recipe, noPeppers)));
+  const noGluten = buildPreferences({ allergies: 'sans gluten svp' });
+  assert.ok(RECIPES.some(recipe => recipeAllowed(recipe, noGluten)));
+});
+
+test('midi et soir ne proposent pas le même plat le même jour', async () => {
+  const { featuredAvoidLists } = await import('../src/lib/recipeEngine.js');
+  const item = (cal, p, g, l) => [{ id: 'x', name: 'x', qty: '1', cal, p, g, l }];
+  const meals = [
+    { id: 'lunch', name: 'Repas midi', items: item(739, 49, 92, 18) },
+    { id: 'dinner', name: 'Repas soir', items: item(755, 45, 84, 26) },
+  ];
+  const preferences = buildPreferences({ dislikedFoods: 'Porc, bœuf.' });
+  for (let day = 1; day <= 28; day += 1) {
+    const dateKey = `2026-12-${String(day).padStart(2, '0')}`;
+    const avoid = featuredAvoidLists(meals, { preferences, dateKey });
+    const lunch = ideasForMeal(meals[0], { preferences, dateKey: `${dateKey}-0`, avoid: avoid.lunch })[0].recipe.id;
+    const dinner = ideasForMeal(meals[1], { preferences, dateKey: `${dateKey}-0`, avoid: avoid.dinner })[0].recipe.id;
+    assert.notEqual(lunch, dinner, dateKey);
+  }
+});

@@ -91,7 +91,7 @@ export default function RecipeCalculator({ plan = [], basePlan = [], status = {}
       </section>
 
       {confirmation && <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-3 text-sm font-semibold text-emerald-700" role="status">✅ {confirmation}</div>}
-      {alreadyLogged && !confirmation && <div className="rounded-2xl border border-sky-200 bg-sky-50 p-3 text-sm text-sky-800">Tu as déjà noté quelque chose pour ce repas. Une recette choisie ici remplacera ce qui n’a pas encore été coché.</div>}
+      {alreadyLogged && !confirmation && <div className="rounded-2xl border border-sky-200 bg-sky-50 p-3 text-sm text-sky-800">Tu as déjà noté quelque chose pour ce repas. Une recette choisie ici remplacera ce qui n’a pas encore été coché, ainsi qu’une recette déjà choisie pour ce repas.</div>}
       {nearlyDone && <div className="rounded-2xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">Tu as presque atteint ta cible du jour. Si tu as encore faim, privilégie des légumes et une source de protéines maigre.</div>}
 
       <section className="space-y-3">

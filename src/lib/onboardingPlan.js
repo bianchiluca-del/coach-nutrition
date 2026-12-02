@@ -1,4 +1,5 @@
 import { getHealthAdvisory } from './healthContext.js';
+import { nameIsExcluded, normalizeRestrictionText, restrictionTagsFor } from './foodRestrictions.js';
 
 export const PERSONALIZATION_VERSION = 2;
 export const DEFICIT_NOTICE_VERSION = 1;
@@ -113,22 +114,14 @@ function foodItem(key, amount, id) {
 }
 
 function restrictionsFor(answers) {
-  const text = normalizeText([answers.allergies, answers.exclusions, answers.dislikedFoods].filter(Boolean).join(' '));
-  const forbiddenTags = new Set();
-  if (/lactose|lait|produit laitier/.test(text)) forbiddenTags.add('dairy');
-  if (/gluten|ble/.test(text)) forbiddenTags.add('gluten');
-  if (/oeuf/.test(text)) forbiddenTags.add('egg');
-  if (/poisson|saumon|thon|cabillaud/.test(text)) forbiddenTags.add('fish');
-  if (/soja|soy/.test(text)) forbiddenTags.add('soy');
-  if (/amande|noix|oleagineux/.test(text)) forbiddenTags.add('nuts');
-  if (/sesame/.test(text)) forbiddenTags.add('sesame');
-  return { text, forbiddenTags };
+  const text = normalizeRestrictionText([answers.allergies, answers.exclusions, answers.dislikedFoods].filter(Boolean).join(' '));
+  return { text, forbiddenTags: restrictionTagsFor(text) };
 }
 
 function allowedFood(key, answers, restrictions) {
   const food = FOOD[key];
   if (!food || food.tags.some(tag => restrictions.forbiddenTags.has(tag))) return false;
-  if (restrictions.text && normalizeText(food.name).split(' ').some(token => token.length > 4 && restrictions.text.includes(token))) return false;
+  if (nameIsExcluded(food.name, restrictions.text)) return false;
   const style = answers.dietaryStyle || 'omnivore';
   if (style === 'pescetarian' && food.category === 'protein' && food.tags.some(tag => ['poultry', 'meat'].includes(tag))) return false;
   if (style === 'vegetarian' && food.category === 'protein' && food.tags.some(tag => ['poultry', 'meat', 'fish'].includes(tag))) return false;

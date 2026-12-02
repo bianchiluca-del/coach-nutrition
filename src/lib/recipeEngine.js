@@ -1,4 +1,5 @@
 import { RECIPE_FOODS, RECIPES } from './recipeData.js';
+import { nameIsExcluded, normalizeRestrictionText, restrictionTagsFor } from './foodRestrictions.js';
 
 // ---------------------------------------------------------------------------
 // Calculateur de recettes
@@ -11,7 +12,7 @@ import { RECIPE_FOODS, RECIPES } from './recipeData.js';
 
 const MACROS = ['p', 'g', 'l'];
 const ROLES = ['protein', 'carb', 'fat'];
-const FACTOR_BOUNDS = { protein: [0.4, 2.6], carb: [0.3, 3], fat: [0.25, 3] };
+const FACTOR_BOUNDS = { protein: [0.5, 2.6], carb: [0.3, 3], fat: [0.25, 3] };
 export const FIT_TOLERANCE = 0.15;
 
 const round1 = value => Math.round(value * 10) / 10;
@@ -43,6 +44,7 @@ function roundAmount(foodKey, amount, role) {
   // Un ingrédient ajustable qui « disparaît » au profit d'un autre est retiré,
   // sauf la protéine principale qui reste toujours présente.
   if (rounded === 0) rounded = step;
+  if (food?.min && rounded < food.min) rounded = food.min;
   return rounded;
 }
 
@@ -117,17 +119,8 @@ export function fitRecipe(recipe, target) {
 // ----- Préférences alimentaires du client -----
 
 export function buildPreferences(answers = {}) {
-  const text = normalizeText([answers.allergies, answers.exclusions, answers.dislikedFoods].filter(Boolean).join(' '));
-  const forbiddenTags = new Set();
-  if (/lactose|lait|produit laitier/.test(text)) forbiddenTags.add('dairy');
-  if (/gluten|ble/.test(text)) forbiddenTags.add('gluten');
-  if (/oeuf/.test(text)) forbiddenTags.add('egg');
-  if (/poisson|saumon|thon|cabillaud/.test(text)) forbiddenTags.add('fish');
-  if (/crustace|crevette|fruits de mer/.test(text)) forbiddenTags.add('shellfish');
-  if (/soja|soy/.test(text)) forbiddenTags.add('soy');
-  if (/amande|noix|oleagineux|arachide|cacahuete/.test(text)) forbiddenTags.add('nuts');
-  if (/sesame/.test(text)) forbiddenTags.add('sesame');
-  return { dietaryStyle: answers.dietaryStyle || 'omnivore', forbiddenTags, text };
+  const text = normalizeRestrictionText([answers.allergies, answers.exclusions, answers.dislikedFoods].filter(Boolean).join(' '));
+  return { dietaryStyle: answers.dietaryStyle || 'omnivore', forbiddenTags: restrictionTagsFor(text), text };
 }
 
 const DIET_EXCLUSIONS = {
@@ -142,11 +135,7 @@ export function foodAllowed(foodKey, preferences) {
   if (!preferences) return true;
   const excluded = DIET_EXCLUSIONS[preferences.dietaryStyle] || [];
   if (food.tags.some(tag => excluded.includes(tag) || preferences.forbiddenTags?.has(tag))) return false;
-  if (preferences.text) {
-    const tokens = normalizeText(food.name).split(' ').filter(token => token.length > 4);
-    if (tokens.some(token => preferences.text.includes(token))) return false;
-  }
-  return true;
+  return !nameIsExcluded(food.name, preferences.text);
 }
 
 export function recipeDietLabels(recipe) {
@@ -207,7 +196,7 @@ function hashString(value) {
 
 // Idées pour un repas du plan : on garde les recettes bien calées et on fait
 // tourner la suggestion principale selon le jour, pour varier sans effort.
-export function ideasForMeal(meal, { preferences, dateKey = '', count = 3 } = {}) {
+export function ideasForMeal(meal, { preferences, dateKey = '', count = 3, avoid = [] } = {}) {
   const target = mealMacros(meal);
   if (target.cal < 60) return [];
   const ranked = suggestRecipes(target, { slot: slotForMeal(meal), preferences });
@@ -218,7 +207,23 @@ export function ideasForMeal(meal, { preferences, dateKey = '', count = 3 } = {}
   // recettes bien calées ; on ne complète avec des « proches » qu'en dernier.
   const offset = good.length ? hashString(`${dateKey}-${meal.id}`) % good.length : 0;
   const rotated = [...good.slice(offset), ...good.slice(0, offset)];
-  return [...rotated, ...rest].slice(0, count);
+  // Une recette déjà proposée à un autre repas du jour passe après les autres.
+  const avoided = new Set(avoid);
+  const ordered = [...rotated.filter(item => !avoided.has(item.recipe.id)), ...rotated.filter(item => avoided.has(item.recipe.id))];
+  return [...ordered, ...rest].slice(0, count);
+}
+
+// Pour chaque repas du plan, la liste des recettes déjà mises en avant aux
+// repas précédents : midi et soir ne proposent pas le même plat le même jour.
+export function featuredAvoidLists(meals = [], { preferences, dateKey = '' } = {}) {
+  const seen = [];
+  const lists = {};
+  for (const meal of meals) {
+    lists[meal.id] = [...seen];
+    const [first] = ideasForMeal(meal, { preferences, dateKey: `${dateKey}-0`, avoid: seen });
+    if (first) seen.push(first.recipe.id);
+  }
+  return lists;
 }
 
 // ----- Cible dynamique selon ce qui a déjà été mangé -----

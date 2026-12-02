@@ -23,7 +23,7 @@ import CoachDashboard from './components/CoachDashboard.jsx';
 import ClientCoachAccess from './components/ClientCoachAccess.jsx';
 import RecipeCalculator from './components/RecipeCalculator.jsx';
 import { MacroSummary, PlanMealCard, planTotals } from './components/RecipeKit.jsx';
-import { buildPreferences } from './lib/recipeEngine.js';
+import { buildPreferences, featuredAvoidLists } from './lib/recipeEngine.js';
 import { deleteFoodFavorite, favoriteToEntry, loadFoodFavorites, saveFoodFavorite } from './lib/foodFavorites';
 import { localDateKey } from './lib/date';
 import { transferModeConsumption } from './lib/modeCarryover';
@@ -2610,6 +2610,7 @@ const PlanAlimView = ({ currentProfile, currentModeId, preferences, onUseRecipe 
   const totals = planTotals(plan.filter(m => !m.conditional));
   const dayKey = localDateKey();
   const canUse = onUseRecipe && selMode === currentModeId;
+  const avoidLists = useMemo(() => featuredAvoidLists(plan, { preferences, dateKey: dayKey }), [userId, preferences, dayKey]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="space-y-4 pb-28">
       <div className="pt-2 pb-1 text-center">
@@ -2629,7 +2630,7 @@ const PlanAlimView = ({ currentProfile, currentModeId, preferences, onUseRecipe 
       <MacroSummary values={totals} />
       {plan.length === 0
         ? <p className="rounded-2xl bg-white p-6 text-center text-sm text-slate-500">Aucun plan pour ce mode.</p>
-        : plan.map(meal => <PlanMealCard key={`${selMode}-${meal.id}`} meal={meal} preferences={preferences} dateKey={dayKey} onUseRecipe={canUse ? onUseRecipe : null} />)}
+        : plan.map(meal => <PlanMealCard key={`${selMode}-${meal.id}`} meal={meal} preferences={preferences} dateKey={dayKey} avoid={avoidLists[meal.id]} onUseRecipe={canUse ? onUseRecipe : null} />)}
       <p className="px-2 text-center text-[11px] text-slate-400">Légumes, herbes et épices à volonté. Quantités : viandes et poissons crus, féculents cuits.</p>
     </div>
   );
@@ -3822,10 +3823,14 @@ export default function App({ session, accountProfileId, nutritionProfile, acces
       const newPlan = deepClone(prev.plan);
       const meal = newPlan.find(m => m.id === mealId);
       if (!meal) return prev;
-      // La recette remplace le repas prévu : les aliments d'origine passent en « non pris ».
+      // La recette remplace le repas prévu : les aliments d'origine pas encore
+      // cochés passent en « non pris », et une recette choisie avant pour ce
+      // même repas est remplacée (pas de double comptage).
       const nextStatus = { ...prev.status };
       meal.items.forEach(item => {
-        if (!item.aiAdded && nextStatus[`${mealId}-${item.id}`] !== 'done') nextStatus[`${mealId}-${item.id}`] = 'skip';
+        const key = `${mealId}-${item.id}`;
+        if (item.recipeId) nextStatus[key] = 'skip';
+        else if (!item.aiAdded && nextStatus[key] !== 'done') nextStatus[key] = 'skip';
       });
       meal.items.push(newItem);
       nextStatus[`${mealId}-${newItem.id}`] = 'done';

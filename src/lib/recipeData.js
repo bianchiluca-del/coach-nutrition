@@ -28,8 +28,8 @@ export const RECIPE_FOODS = {
   chickpeas: { name: 'Pois chiches', note: 'cuits', cal: 164, p: 8.9, g: 27, l: 2.6, step: 10, max: 300, tags: ['legume', 'vegan'] },
   redBeans: { name: 'Haricots rouges', note: 'cuits', cal: 127, p: 8.7, g: 22.8, l: 0.5, step: 10, max: 300, tags: ['legume', 'vegan'] },
   hummus: { name: 'Houmous', cal: 166, p: 8, g: 14, l: 10, step: 5, max: 100, tags: ['sesame', 'vegan'] },
-  whey: { name: 'Whey isolate', cal: 370, p: 84, g: 4, l: 2, step: 5, max: 50, tags: ['dairy'], swaps: ['soyProtein'] },
-  soyProtein: { name: 'Protéine végétale', cal: 370, p: 80, g: 6, l: 3, step: 5, max: 50, tags: ['soy', 'vegan'] },
+  whey: { name: 'Whey isolate', cal: 370, p: 84, g: 4, l: 2, step: 5, min: 10, max: 50, tags: ['dairy'], swaps: ['soyProtein'] },
+  soyProtein: { name: 'Protéine végétale', cal: 370, p: 80, g: 6, l: 3, step: 5, min: 10, max: 50, tags: ['soy', 'vegan'] },
   soyYogurt: { name: 'Yaourt soja nature', cal: 45, p: 4, g: 3, l: 2, step: 10, max: 400, tags: ['soy', 'vegan'] },
 
   // Féculents
@@ -44,16 +44,16 @@ export const RECIPE_FOODS = {
   soba: { name: 'Nouilles soba', note: 'cuites', cal: 99, p: 5, g: 21, l: 0.1, step: 10, max: 400, tags: ['gluten', 'vegan'], swaps: ['rice'] },
   couscous: { name: 'Semoule complète', note: 'cuite', cal: 112, p: 3.8, g: 23, l: 0.2, step: 10, max: 400, tags: ['gluten', 'vegan'], swaps: ['quinoa'] },
   quinoa: { name: 'Quinoa', note: 'cuit', cal: 120, p: 4.4, g: 21, l: 1.9, step: 10, max: 400, tags: ['vegan'], swaps: ['rice', 'couscous'] },
-  potato: { name: 'Pommes de terre', note: 'cuites', cal: 85, p: 1.8, g: 18, l: 0.4, step: 10, max: 500, tags: ['vegan'], swaps: ['sweetPotato', 'rice'] },
-  sweetPotato: { name: 'Patate douce', note: 'cuite', cal: 86, p: 1.6, g: 20, l: 0.1, step: 10, max: 500, tags: ['vegan'], swaps: ['potato'] },
+  potato: { name: 'Pommes de terre', note: 'cuites', cal: 85, p: 1.8, g: 18, l: 0.4, step: 10, max: 400, tags: ['vegan'], swaps: ['sweetPotato', 'rice'] },
+  sweetPotato: { name: 'Patate douce', note: 'cuite', cal: 86, p: 1.6, g: 20, l: 0.1, step: 10, max: 400, tags: ['vegan'], swaps: ['potato'] },
   banana: { name: 'Banane', cal: 89, p: 1.1, g: 23, l: 0.3, step: 10, max: 200, tags: ['vegan'], hint: '1 banane moyenne ≈ 120 g' },
   berries: { name: 'Fruits rouges', cal: 50, p: 1, g: 10, l: 0.3, step: 10, max: 250, tags: ['vegan'] },
   apple: { name: 'Pomme', cal: 52, p: 0.3, g: 14, l: 0.2, step: 10, max: 250, tags: ['vegan'] },
   honey: { name: 'Miel', cal: 304, p: 0.3, g: 82, l: 0, step: 5, max: 20, spoon: 'café', tags: ['vegetarian'] },
 
   // Matières grasses
-  oliveOil: { name: 'Huile d’olive', cal: 884, p: 0, g: 0, l: 100, step: 5, max: 25, spoon: 'oil', tags: ['vegan'] },
-  sesameOil: { name: 'Huile de sésame', cal: 884, p: 0, g: 0, l: 100, step: 5, max: 20, spoon: 'oil', tags: ['sesame', 'vegan'] },
+  oliveOil: { name: 'Huile d’olive', cal: 884, p: 0, g: 0, l: 100, step: 5, max: 20, spoon: 'oil', tags: ['vegan'] },
+  sesameOil: { name: 'Huile de sésame', cal: 884, p: 0, g: 0, l: 100, step: 5, max: 15, spoon: 'oil', tags: ['sesame', 'vegan'] },
   avocado: { name: 'Avocat', cal: 160, p: 2, g: 9, l: 15, step: 10, max: 120, tags: ['vegan'], hint: '½ avocat ≈ 70 g' },
   almonds: { name: 'Amandes', cal: 579, p: 21, g: 22, l: 50, step: 5, max: 40, tags: ['nuts', 'vegan'] },
   walnuts: { name: 'Cerneaux de noix', cal: 654, p: 15, g: 7, l: 65, step: 5, max: 40, tags: ['nuts', 'vegan'] },
