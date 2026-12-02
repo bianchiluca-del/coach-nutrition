@@ -116,6 +116,46 @@ export function fitRecipe(recipe, target) {
   return { recipe, items, totals, fit: fitAssessment(totals, target) };
 }
 
+// ----- Recette personnalisée par le client -----
+// Cible du repas retrouvée depuis le calibrage d'une recette déjà calée.
+export function targetFromFit(fit) {
+  const target = { p: 0, g: 0, l: 0 };
+  for (const detail of fit?.details || []) target[detail.macro] = detail.goal;
+  return target;
+}
+
+// Remplace des ingrédients (par index) en gardant leur rôle dans la recette.
+export function substituteRecipe(recipe, swaps = {}) {
+  return { ...recipe, ingredients: recipe.ingredients.map((ingredient, index) => (swaps[index] ? { ...ingredient, food: swaps[index] } : ingredient)) };
+}
+
+// Variantes possibles d'un ingrédient, en respectant allergies et régime.
+export function swapOptions(foodKey, preferences) {
+  return (RECIPE_FOODS[foodKey]?.swaps || []).filter(key => RECIPE_FOODS[key] && foodAllowed(key, preferences));
+}
+
+// Applique variantes puis grammages choisis par le client. Une variante
+// recalcule les quantités pour rester calé ; un grammage saisi à la main est
+// gardé tel quel et le calibrage (macros, badge) est recalculé.
+export function customizeRecipe(fitted, { swaps = {}, amounts = {} } = {}) {
+  const target = targetFromFit(fitted.fit);
+  const hasSwaps = Object.keys(swaps).length > 0;
+  const base = hasSwaps ? fitRecipe(substituteRecipe(fitted.recipe, swaps), target) : fitted;
+  const items = base.items.map((item, index) => {
+    const override = amounts[index];
+    if (override === undefined || override === null) return item;
+    const food = RECIPE_FOODS[item.food];
+    const step = food?.step || 5;
+    const amount = Math.max(step, Math.round(Number(override) / step) * step);
+    const macros = macrosOf(item.food, amount);
+    return { ...item, amount, macros: { cal: round1(macros.cal), p: round1(macros.p), g: round1(macros.g), l: round1(macros.l) }, edited: true };
+  });
+  const totalsRaw = sumMacros(items.map(item => item.macros));
+  const totals = { cal: Math.round(totalsRaw.cal), p: round1(totalsRaw.p), g: round1(totalsRaw.g), l: round1(totalsRaw.l) };
+  const modified = hasSwaps || Object.keys(amounts).length > 0;
+  return { ...base, items, totals, fit: fitAssessment(totals, target), modified };
+}
+
 // ----- Préférences alimentaires du client -----
 
 export function buildPreferences(answers = {}) {

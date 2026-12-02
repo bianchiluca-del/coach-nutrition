@@ -98,7 +98,8 @@ html.cockpit body::after {
 html.cockpit .bg-white, html.cockpit .bg-white\/95, html.cockpit .bg-white\/90, html.cockpit .bg-white\/80, html.cockpit .bg-white\/70 { background-color: var(--ck-panel); }
 html.cockpit .bg-slate-50, html.cockpit .bg-stone-50, html.cockpit .bg-slate-50\/80, html.cockpit .bg-slate-50\/60, html.cockpit .bg-stone-50\/60, html.cockpit .bg-gray-50 { background-color: var(--ck-soft); }
 html.cockpit .bg-slate-100, html.cockpit .bg-stone-100, html.cockpit .bg-slate-200, html.cockpit .bg-stone-200, html.cockpit .bg-gray-100 { background-color: var(--ck-soft-2); }
-html.cockpit .rounded-3xl.bg-white, html.cockpit .rounded-2xl.bg-white { -webkit-backdrop-filter: blur(18px) saturate(140%); backdrop-filter: blur(18px) saturate(140%); }
+/* Pas de backdrop-filter sur les cartes génériques : il piégerait les fenêtres
+   (position: fixed) ouvertes à l'intérieur, comme la fiche recette. */
 html.cockpit [role="dialog"] .bg-white, html.cockpit [role="dialog"] > .bg-white { background-color: var(--ck-panel-solid); -webkit-backdrop-filter: none; backdrop-filter: none; }
 html.cockpit .cockpit-page { background: transparent; }
 

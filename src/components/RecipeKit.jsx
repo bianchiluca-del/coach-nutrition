@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
-import { Apple, CheckCircle2, ChevronDown, ChevronRight, Clock, Leaf, Moon, RefreshCw, Snowflake, Soup, Sunrise, UtensilsCrossed, X } from 'lucide-react';
-import { RECIPE_FOODS, formatAmount, friendlyQty, ideasForMeal, mealMacros, recipeDietLabels, slotForMeal } from '../lib/recipeEngine.js';
+import { createPortal } from 'react-dom';
+import { Apple, CheckCircle2, ChevronDown, ChevronRight, Clock, Leaf, Minus, Moon, Plus, RefreshCw, RotateCcw, Snowflake, Soup, Sunrise, UtensilsCrossed, X } from 'lucide-react';
+import { RECIPE_FOODS, customizeRecipe, formatAmount, friendlyQty, ideasForMeal, mealMacros, recipeDietLabels, slotForMeal, swapOptions } from '../lib/recipeEngine.js';
 import { recipePhoto } from '../lib/recipePhotos.js';
 
 const MACRO_META = {
@@ -108,24 +109,49 @@ export function RecipeRow({ fitted, onOpen }) {
   );
 }
 
-export function RecipeDetailSheet({ fitted, mealLabel, onClose, onUse, useLabel = 'Je mange ça', busy = false }) {
-  const { recipe, items, totals, fit } = fitted;
-  return (
-    <div className="fixed inset-0 z-[95] flex items-end justify-center bg-stone-950/60 sm:items-center" role="dialog" aria-modal="true" aria-label={recipe.name}>
+export function RecipeDetailSheet({ fitted, mealLabel, onClose, onUse, useLabel = 'Je mange ça', busy = false, preferences }) {
+  // Personnalisation : variantes d'ingrédients (index → aliment) et grammages (index → g).
+  const [swaps, setSwaps] = useState({});
+  const [amounts, setAmounts] = useState({});
+  const view = useMemo(() => {
+    const custom = customizeRecipe(fitted, { swaps, amounts });
+    return custom.modified ? { ...custom, recipe: { ...custom.recipe, name: `${fitted.recipe.name} · ma version` } } : custom;
+  }, [fitted, swaps, amounts]);
+  const { recipe, items, totals, fit } = view;
+  const chooseSwap = (index, foodKey) => {
+    setSwaps(current => {
+      const next = { ...current };
+      if (foodKey === fitted.recipe.ingredients[index].food) delete next[index];
+      else next[index] = foodKey;
+      return next;
+    });
+    // Nouvel aliment : on repart des quantités recalculées pour lui.
+    setAmounts(current => { const next = { ...current }; delete next[index]; return next; });
+  };
+  const nudge = (index, direction) => {
+    const item = items[index];
+    const step = RECIPE_FOODS[item.food]?.step || 5;
+    // Part de la valeur la plus récente (plusieurs touches rapides = plusieurs pas).
+    setAmounts(current => ({ ...current, [index]: Math.max(step, (current[index] ?? item.amount) + direction * step) }));
+  };
+  const reset = () => { setSwaps({}); setAmounts({}); };
+
+  return createPortal(
+    <div className="fixed inset-0 z-[95] flex items-end justify-center bg-stone-950/60 sm:items-center" role="dialog" aria-modal="true" aria-label={fitted.recipe.name}>
       <div className="max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-t-3xl bg-white pb-[env(safe-area-inset-bottom)] shadow-2xl sm:rounded-3xl" style={{ overscrollBehavior: 'contain' }}>
         <div className="relative">
-          <RecipeImage recipe={recipe} width={900} rounded="rounded-none" className="h-60 w-full sm:h-72 sm:rounded-t-3xl" />
+          <RecipeImage recipe={fitted.recipe} width={900} rounded="rounded-none" className="h-60 w-full sm:h-72 sm:rounded-t-3xl" />
           <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/70 via-black/10 to-transparent" />
           <button type="button" onClick={onClose} aria-label="Fermer" className="absolute right-3 top-3 flex h-11 w-11 items-center justify-center rounded-full bg-white/90 text-stone-700 shadow"><X size={20} /></button>
           <div className="absolute inset-x-0 bottom-0 p-5 text-white">
-            {mealLabel && <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-white/80">{mealLabel} · {recipe.category}</p>}
+            {mealLabel && <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-white/80">{mealLabel} · {fitted.recipe.category}</p>}
             <h2 className="mt-1 font-display text-2xl font-semibold leading-tight">{recipe.name}</h2>
           </div>
         </div>
 
         <div className="space-y-5 p-5">
           <div className="flex flex-wrap gap-1.5">
-            <span className="inline-flex items-center gap-1 rounded-full border border-stone-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-stone-600"><Clock size={11} /> {recipe.minutes} min</span>
+            <span className="inline-flex items-center gap-1 rounded-full border border-stone-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-stone-600"><Clock size={11} /> {fitted.recipe.minutes} min</span>
             <DietChips recipe={recipe} />
           </div>
 
@@ -135,27 +161,48 @@ export function RecipeDetailSheet({ fitted, mealLabel, onClose, onUse, useLabel 
               <FitBadge fit={fit} />
             </div>
             <CalibrationBars fit={fit} />
-            <p className="mt-3 text-[11px] leading-relaxed text-stone-500">{fit.ok ? 'Les quantités sont ajustées à tes besoins (à ±15 % près sur chaque macro).' : 'Recette la plus proche possible : certaines quantités restent fixes (pièces, sauce).'}</p>
+            <p className="mt-3 text-[11px] leading-relaxed text-stone-500">{view.modified ? (fit.ok ? 'Ta version reste calée sur tes besoins.' : 'Ta version s’éloigne de ta cible : les barres montrent l’écart, macro par macro.') : fit.ok ? 'Les quantités sont ajustées à tes besoins (à ±15 % près sur chaque macro).' : 'Recette la plus proche possible : certaines quantités restent fixes (pièces, sauce).'}</p>
           </section>
 
           <section>
-            <h3 className="mb-2 text-xs font-bold uppercase tracking-[0.14em] text-stone-500">Ingrédients</h3>
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <h3 className="text-xs font-bold uppercase tracking-[0.14em] text-stone-500">Ingrédients</h3>
+              {view.modified
+                ? <button type="button" onClick={reset} className="flex min-h-9 items-center gap-1 rounded-lg px-2 text-[11px] font-semibold text-stone-500"><RotateCcw size={12} /> Revenir à la recette</button>
+                : <span className="text-[11px] text-stone-400">Touche − / + ou une variante</span>}
+            </div>
             <div className="divide-y divide-stone-100 rounded-2xl border border-stone-200">
-              {items.map(item => {
+              {items.map((item, index) => {
                 const food = RECIPE_FOODS[item.food];
-                const swaps = (food.swaps || []).map(key => RECIPE_FOODS[key]?.name).filter(Boolean);
+                const originalFood = fitted.recipe.ingredients[index].food;
+                const options = [originalFood, ...swapOptions(originalFood, preferences)].filter((key, position, list) => RECIPE_FOODS[key] && list.indexOf(key) === position);
                 return (
-                  <div key={`${item.food}-${item.role}`} className="flex items-start justify-between gap-3 px-3.5 py-3">
-                    <div className="min-w-0">
-                      <p className="text-sm font-semibold text-stone-800">{food.name}{food.note && <span className="font-normal text-stone-400"> · {food.note}</span>}</p>
-                      {swaps.length > 0 && <p className="text-[11px] text-stone-400">ou {swaps.join(', ')}</p>}
-                      {food.hint && <p className="text-[11px] text-stone-400">{food.hint}</p>}
+                  <div key={`${index}-${item.food}`} className="px-3.5 py-3">
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold text-stone-800">{food.name}{food.note && <span className="font-normal text-stone-400"> · {food.note}</span>}</p>
+                        {food.hint && <p className="text-[11px] text-stone-400">{food.hint}</p>}
+                      </div>
+                      <div className="flex shrink-0 items-center gap-1">
+                        <button type="button" onClick={() => nudge(index, -1)} aria-label={`Moins de ${food.name}`} className="flex h-11 w-11 items-center justify-center rounded-xl border border-stone-200 text-stone-600"><Minus size={16} /></button>
+                        <span className={`min-w-[64px] text-center text-sm font-bold tabular-nums ${item.edited ? 'text-emerald-700' : 'text-stone-900'}`}>{formatAmount(item.food, item.amount).replace(/ \(.*\)$/, '')}</span>
+                        <button type="button" onClick={() => nudge(index, 1)} aria-label={`Plus de ${food.name}`} className="flex h-11 w-11 items-center justify-center rounded-xl border border-stone-200 text-stone-600"><Plus size={16} /></button>
+                      </div>
                     </div>
-                    <span className="shrink-0 text-right text-sm font-bold tabular-nums text-stone-900">{formatAmount(item.food, item.amount)}</span>
+                    {options.length > 1 && (
+                      <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label={`Variantes pour ${RECIPE_FOODS[originalFood].name}`}>
+                        {options.map(key => (
+                          <button key={key} type="button" onClick={() => chooseSwap(index, key)} aria-pressed={item.food === key}
+                            className={`min-h-9 rounded-full px-3 text-[11px] font-semibold ${item.food === key ? 'bg-stone-900 text-white' : 'border border-stone-200 text-stone-600'}`}>
+                            {RECIPE_FOODS[key].name}
+                          </button>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 );
               })}
-              <div className="flex items-center justify-between px-3.5 py-3 text-sm"><span className="text-stone-500">Herbes, épices, citron, vinaigre</span><span className="text-xs font-bold text-emerald-700">à volonté</span></div>
+              <div className="flex items-center justify-between px-3.5 py-3 text-sm"><span className="text-stone-500">Herbes, épices, citron, vinaigre</span><span className="text-xs font-bold text-emerald-600">à volonté</span></div>
             </div>
           </section>
 
@@ -168,10 +215,11 @@ export function RecipeDetailSheet({ fitted, mealLabel, onClose, onUse, useLabel 
             </ol>
           </section>
 
-          {onUse && <button type="button" disabled={busy} onClick={() => onUse(fitted)} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-stone-900 text-base font-bold text-white active:bg-stone-800 disabled:opacity-50"><CheckCircle2 size={18} /> {useLabel}</button>}
+          {onUse && <button type="button" disabled={busy} onClick={() => onUse(view)} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-stone-900 text-base font-bold text-white active:bg-stone-800 disabled:opacity-50"><CheckCircle2 size={18} /> {useLabel}</button>}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -275,7 +323,7 @@ export function PlanMealCard({ meal, preferences, dateKey, onUseRecipe, avoid = 
         </div>
       )}
 
-      {openRecipe && <RecipeDetailSheet fitted={openRecipe} mealLabel={meal.name} onClose={() => setOpenRecipe(null)} onUse={onUseRecipe ? fitted => { onUseRecipe(meal.id, fitted); setOpenRecipe(null); } : null} useLabel="Je mange ça aujourd’hui" />}
+      {openRecipe && <RecipeDetailSheet fitted={openRecipe} preferences={preferences} mealLabel={meal.name} onClose={() => setOpenRecipe(null)} onUse={onUseRecipe ? fitted => { onUseRecipe(meal.id, fitted); setOpenRecipe(null); } : null} useLabel="Je mange ça aujourd’hui" />}
     </article>
   );
 }
@@ -297,7 +345,7 @@ export function MealRecipeStrip({ meal, preferences, dateKey, avoid = NO_AVOID, 
         <span className="shrink-0 text-[11px] font-bold tabular-nums text-stone-500">{featured.totals.cal} kcal</span>
         <ChevronRight size={16} className="shrink-0 text-stone-300" />
       </button>
-      {openRecipe && <RecipeDetailSheet fitted={openRecipe} mealLabel={meal.name} onClose={() => setOpenRecipe(null)} onUse={onUseRecipe ? fitted => { onUseRecipe(meal.id, fitted); setOpenRecipe(null); } : null} useLabel="Je mange ça · ajouter au journal" />}
+      {openRecipe && <RecipeDetailSheet fitted={openRecipe} preferences={preferences} mealLabel={meal.name} onClose={() => setOpenRecipe(null)} onUse={onUseRecipe ? fitted => { onUseRecipe(meal.id, fitted); setOpenRecipe(null); } : null} useLabel="Je mange ça · ajouter au journal" />}
     </>
   );
 }

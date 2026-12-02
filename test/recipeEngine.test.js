@@ -190,3 +190,33 @@ test('midi et soir ne proposent pas le même plat le même jour', async () => {
     assert.notEqual(lunch, dinner, dateKey);
   }
 });
+
+test('recette personnalisée : variantes et grammages recalculent les macros', async () => {
+  const { customizeRecipe, swapOptions, targetFromFit } = await import('../src/lib/recipeEngine.js');
+  const recipe = RECIPES.find(r => r.id === 'smoothie-bowl-proteine');
+  const target = { p: 20, g: 39, l: 9 };
+  const fitted = fitRecipe(recipe, target);
+  assert.deepEqual(targetFromFit(fitted.fit), target);
+  // Sans changement : identique à la recette calée.
+  const same = customizeRecipe(fitted, {});
+  assert.equal(same.modified, false);
+  assert.equal(same.totals.cal, fitted.totals.cal);
+  // Variante : la whey devient protéine végétale, quantités recalculées et toujours calées.
+  const wheyIndex = recipe.ingredients.findIndex(item => item.food === 'whey');
+  assert.ok(swapOptions('whey').includes('soyProtein'));
+  const vegan = customizeRecipe(fitted, { swaps: { [wheyIndex]: 'soyProtein' } });
+  assert.equal(vegan.items[wheyIndex].food, 'soyProtein');
+  assert.equal(vegan.modified, true);
+  assert.ok(vegan.fit.ok);
+  // Grammage manuel : la banane passe à 200 g, les glucides montent, le reste ne bouge pas.
+  const bananaIndex = recipe.ingredients.findIndex(item => item.food === 'banana');
+  const more = customizeRecipe(fitted, { amounts: { [bananaIndex]: 200 } });
+  assert.equal(more.items[bananaIndex].amount, 200);
+  assert.ok(more.totals.g > fitted.totals.g);
+  assert.equal(more.items[wheyIndex].amount, fitted.items[wheyIndex].amount);
+  // Grammage arrondi au pas de l'aliment et jamais nul.
+  assert.equal(customizeRecipe(fitted, { amounts: { [bananaIndex]: 0 } }).items[bananaIndex].amount, 10);
+  assert.equal(customizeRecipe(fitted, { amounts: { [bananaIndex]: 123 } }).items[bananaIndex].amount, 120);
+  // Les variantes respectent les allergies (pas de soja pour une allergie au soja).
+  assert.ok(!swapOptions('whey', buildPreferences({ allergies: 'soja' })).includes('soyProtein'));
+});

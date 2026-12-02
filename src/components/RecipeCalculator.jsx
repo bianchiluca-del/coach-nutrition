@@ -108,7 +108,7 @@ export default function RecipeCalculator({ plan = [], basePlan = [], status = {}
             : <div className="space-y-2">{results.map(fitted => <RecipeRow key={fitted.recipe.id} fitted={fitted} onOpen={setOpened} />)}</div>}
       </section>
 
-      {opened && <RecipeDetailSheet fitted={opened} mealLabel={meal.name} onClose={() => setOpened(null)} onUse={onUseRecipe ? useRecipe : null} useLabel="Je mange ça · ajouter au journal" />}
+      {opened && <RecipeDetailSheet fitted={opened} preferences={preferences} mealLabel={meal.name} onClose={() => setOpened(null)} onUse={onUseRecipe ? useRecipe : null} useLabel="Je mange ça · ajouter au journal" />}
     </div>
   );
 }
