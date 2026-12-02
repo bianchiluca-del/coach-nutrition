@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { frenchAuthError } from '../lib/authErrors';
 import { CheckCircle2, Eye, EyeOff, KeyRound, Loader2, LogOut } from 'lucide-react';
 import { supabase } from '../lib/supabaseClient';
 import { passwordValidationMessage } from '../lib/passwordPolicy';
@@ -22,7 +23,7 @@ export default function RecoveryPassword({ onComplete }) {
       setNotice({ ok: true, text: 'Ton mot de passe est mis à jour.' });
       setTimeout(onComplete, 900);
     } catch (error) {
-      setNotice({ ok: false, text: error?.message || 'Impossible de modifier le mot de passe.' });
+      setNotice({ ok: false, text: frenchAuthError(error, 'Impossible de modifier le mot de passe.') });
       setSaving(false);
     }
   };

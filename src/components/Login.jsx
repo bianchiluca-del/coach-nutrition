@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { LogIn, UserPlus, Mail, Lock, RotateCcw, ShieldCheck, AlertCircle, CheckCircle2, KeyRound } from 'lucide-react';
 import { supabase } from '../lib/supabaseClient';
-import { checkBetaInvite, rememberPendingInvite } from '../lib/betaAccess';
+import { checkBetaInvite, forgetPendingInvite, rememberPendingInvite } from '../lib/betaAccess';
 import { passwordValidationMessage } from '../lib/passwordPolicy';
 import { resolveAuthRedirectUrl } from '../lib/authRedirect';
+import { frenchAuthError } from '../lib/authErrors';
 
 export default function Login() {
   const authRedirectUrl = resolveAuthRedirectUrl({
@@ -34,7 +35,7 @@ export default function Login() {
 
         setFeedback({
           type: 'success',
-          text: 'Consultez votre boîte mail pour réinitialiser votre mot de passe.',
+          text: 'Consulte ta boîte mail pour réinitialiser ton mot de passe.',
         });
         setPassword('');
         return;
@@ -46,27 +47,30 @@ export default function Login() {
         const inviteIsValid = await checkBetaInvite(inviteCode);
         if (!inviteIsValid) throw new Error('Ce code bêta est invalide, expiré ou déjà utilisé.');
 
+        // Code mémorisé AVANT la création : si le compte est actif tout de suite,
+        // la connexion automatique l'active sans rien redemander.
+        rememberPendingInvite(inviteCode);
         const { data, error } = await supabase.auth.signUp({
           email,
           password,
           options: { emailRedirectTo: authRedirectUrl },
         });
 
-        if (error) throw error;
+        if (error) { forgetPendingInvite(); throw error; }
 
         if (data?.user?.identities?.length === 0) {
           setFeedback({
             type: 'error',
-            text: 'Cette adresse est déjà utilisée. Essayez de vous connecter.',
+            text: 'Cette adresse est déjà utilisée. Connecte-toi avec ton mot de passe.',
           });
           return;
         }
 
-        rememberPendingInvite(inviteCode);
-
         setFeedback({
           type: 'success',
-          text: 'Compte créé. Confirme ton adresse e-mail : ton code bêta sera activé à la première connexion.',
+          text: data?.session
+            ? 'Compte créé. Connexion en cours…'
+            : 'Compte créé. Confirme ton adresse e-mail : ton code bêta sera activé à la première connexion.',
         });
         setPassword('');
         return;
@@ -82,7 +86,7 @@ export default function Login() {
     } catch (error) {
       setFeedback({
         type: 'error',
-        text: error?.message || 'Une erreur est survenue. Veuillez réessayer.',
+        text: frenchAuthError(error),
       });
     } finally {
       setLoading(false);
@@ -104,7 +108,7 @@ export default function Login() {
           </div>
 
           <p className="mb-4 text-sm text-slate-600">
-            Connectez-vous ou créez un compte pour garder vos données synchronisées.
+            Connecte-toi ou crée ton compte pour garder tes données synchronisées.
           </p>
 
           <div className="mb-4 grid grid-cols-3 gap-2 rounded-2xl bg-slate-100 p-1">
@@ -139,7 +143,7 @@ export default function Login() {
                 onChange={(e) => setEmail(e.target.value)}
                 required
                 className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-3 py-3 text-[16px] text-slate-900 outline-none ring-0 transition focus:border-violet-300 focus:bg-white focus:ring-2 focus:ring-violet-100 touch-manipulation"
-                placeholder="vous@example.com"
+                placeholder="toi@exemple.com"
               />
             </label>
 
@@ -156,7 +160,7 @@ export default function Login() {
                   required
                   minLength={mode === 'signup' ? 12 : undefined}
                   className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-3 py-3 text-[16px] text-slate-900 outline-none transition focus:border-violet-300 focus:bg-white focus:ring-2 focus:ring-violet-100 touch-manipulation"
-                  placeholder={mode === 'signup' ? '12 caractères, majuscule, chiffre et symbole' : 'Votre mot de passe'}
+                  placeholder={mode === 'signup' ? '12 caractères, majuscule, chiffre et symbole' : 'Ton mot de passe'}
                 />
               </label>
             )}

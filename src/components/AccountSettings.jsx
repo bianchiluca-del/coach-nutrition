@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { frenchAuthError } from '../lib/authErrors';
 import { AlertTriangle, AtSign, CheckCircle2, Eye, EyeOff, KeyRound, Loader2, LogOut, ShieldCheck, Trash2, Users } from 'lucide-react';
 import { supabase } from '../lib/supabaseClient';
 import { passwordValidationMessage } from '../lib/passwordPolicy';
@@ -51,7 +52,7 @@ export default function AccountSettings({ session, profileName, syncState, onSig
       setEmailPassword('');
       setEmailNotice({ type: 'success', text: 'Demande envoyée. Confirme le changement avec le lien reçu par e-mail.' });
     } catch (error) {
-      setEmailNotice({ type: 'error', text: error.message || 'Impossible de modifier cette adresse.' });
+      setEmailNotice({ type: 'error', text: frenchAuthError(error, 'Impossible de modifier cette adresse.') });
     } finally { setBusy(null); }
   };
 
@@ -77,7 +78,7 @@ export default function AccountSettings({ session, profileName, syncState, onSig
       setConfirmPassword('');
       setPasswordNotice({ type: 'success', text: 'Mot de passe modifié avec succès.' });
     } catch (error) {
-      setPasswordNotice({ type: 'error', text: error.message || 'Impossible de modifier le mot de passe.' });
+      setPasswordNotice({ type: 'error', text: frenchAuthError(error, 'Impossible de modifier le mot de passe.') });
     } finally { setBusy(null); }
   };
 
@@ -108,7 +109,7 @@ export default function AccountSettings({ session, profileName, syncState, onSig
       await supabase.auth.signOut({ scope: 'local' });
       window.location.reload();
     } catch (error) {
-      setDeletionNotice({ type: 'error', text: error.message || 'Impossible de supprimer le compte.' });
+      setDeletionNotice({ type: 'error', text: frenchAuthError(error, 'Impossible de supprimer le compte.') });
       setBusy(null);
     }
   };

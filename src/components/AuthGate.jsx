@@ -10,6 +10,7 @@ import PersonalizationUpgrade from './PersonalizationUpgrade';
 import DeficitProtocolOffer from './DeficitProtocolOffer';
 import CurrentProspectDeficitNotice from './CurrentProspectDeficitNotice';
 import { getAccessContext, pendingInvite, redeemBetaInvite } from '../lib/betaAccess';
+import { frenchAuthError } from '../lib/authErrors';
 import { getDeficitProtocolState, needsDeficitProtocolNotice, needsPersonalizationUpgrade } from '../lib/onboardingPlan';
 
 export default function AuthGate({ children }) {
@@ -64,7 +65,7 @@ export default function AuthGate({ children }) {
         if (error) throw error;
         if (mounted) await applySession(currentSession);
       } catch (error) {
-        if (mounted) setLoadError(error?.message || 'Connexion au service indisponible.');
+        if (mounted) setLoadError(frenchAuthError(error, 'Connexion au service indisponible.'));
       } finally {
         if (mounted) setLoading(false);
       }
@@ -78,7 +79,7 @@ export default function AuthGate({ children }) {
         setTimeout(async () => {
           if (!mounted) return;
           try { setLoadError(''); await applySession(currentSession); }
-          catch (error) { if (mounted) setLoadError(error?.message || 'Connexion au service indisponible.'); }
+          catch (error) { if (mounted) setLoadError(frenchAuthError(error, 'Connexion au service indisponible.')); }
           finally { if (mounted) setLoading(false); }
         }, 0);
       }
