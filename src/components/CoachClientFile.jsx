@@ -3,10 +3,11 @@ import { ArrowLeft, CalendarDays, Check, ClipboardList, Loader2, MessageCircle, 
 import { createCoachClientUpdate, loadCoachClientFile } from '../lib/coachAccess';
 import { buildPreferences, featuredAvoidLists } from '../lib/recipeEngine.js';
 import { localDateKey } from '../lib/date';
-import { MacroSummary, PlanMealCard } from './RecipeKit.jsx';
+import { MacroSummary, MealIcon, PlanMealCard, RecipeImage } from './RecipeKit.jsx';
+import { RECIPES } from '../lib/recipeData.js';
 import AdherencePanel from './AdherencePanel.jsx';
 import SupplementsCard from './SupplementsCard.jsx';
-import { buildAdherenceHistory, targetForPlan } from '../lib/adherence.js';
+import { buildAdherenceHistory, dayAdherence, targetForPlan } from '../lib/adherence.js';
 
 const formatDate = value => {
   if (!value) return '—';
@@ -37,13 +38,58 @@ function consumedMacros(row) {
   return total;
 }
 
-const MacroCards = ({ values, prefix = '' }) => (
-  <div className="grid grid-cols-4 gap-2">
-    {[['cal', 'kcal', 'text-blue-700 bg-blue-50'], ['p', 'P', 'text-emerald-700 bg-emerald-50'], ['g', 'G', 'text-amber-700 bg-amber-50'], ['l', 'L', 'text-pink-700 bg-pink-50']].map(([key, label, classes]) => (
-      <div key={key} className={`rounded-xl p-2 text-center ${classes}`}><p className="text-sm font-black">{prefix}{round(values?.[key])}</p><p className="text-[9px] font-bold uppercase">{label}{key === 'cal' ? '' : ' g'}</p></div>
-    ))}
-  </div>
-);
+// Même présentation des macros que dans l'app du client.
+const MacroCards = ({ values }) => <MacroSummary values={values || {}} compact />;
+
+const RECIPE_BY_ID = Object.fromEntries(RECIPES.map(recipe => [recipe.id, recipe]));
+
+// Une journée du client, présentée comme son Journal : repas, aliments
+// cochés ou sautés, recettes choisies (avec photo) et score du jour.
+function CoachDayCard({ row, target }) {
+  const consumed = consumedMacros(row);
+  const plan = Array.isArray(row.plan_json) ? row.plan_json : [];
+  const status = row.status_json || {};
+  const adherence = dayAdherence({ plan, status, realQty: row.real_qty_json || {}, target, carryover: row.real_qty_json?.__modeCarryover });
+  const meals = plan.map(meal => ({
+    meal,
+    done: (meal.items || []).filter(item => status[`${meal.id}-${item.id}`] === 'done'),
+    skipped: (meal.items || []).filter(item => status[`${meal.id}-${item.id}`] === 'skip'),
+  })).filter(entry => entry.done.length || entry.skipped.length);
+  return (
+    <article className="space-y-3 rounded-3xl border border-stone-200 bg-white p-4 shadow-sm">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h2 className="font-display text-lg font-semibold text-stone-900">{formatDate(row.date_key)}</h2>
+          <p className="text-xs font-semibold capitalize text-stone-500">Mode {row.mode_id}</p>
+        </div>
+        <div className="text-right">
+          <p className="text-lg font-extrabold tabular-nums text-stone-900">{adherence.score === null ? '—' : `${adherence.score}/100`}</p>
+          <p className="text-[10px] font-semibold text-stone-500">{adherence.score === null ? 'Rien de noté' : adherence.level.label}</p>
+        </div>
+      </div>
+      <MacroCards values={consumed} />
+      {meals.length === 0
+        ? <p className="rounded-2xl bg-stone-50 p-3 text-center text-xs text-stone-500">Aucun repas coché ce jour-là.</p>
+        : <ul className="divide-y divide-stone-100 rounded-2xl border border-stone-100">
+            {meals.map(({ meal, done, skipped }) => (
+              <li key={meal.id} className="flex gap-3 p-3">
+                <MealIcon meal={meal} size={16} />
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-bold text-stone-900">{meal.name}</p>
+                  {done.map(item => {
+                    const recipe = item.recipeId ? RECIPE_BY_ID[item.recipeId] : null;
+                    return recipe
+                      ? <div key={item.id} className="mt-1.5 flex items-center gap-2"><RecipeImage recipe={recipe} width={120} rounded="rounded-lg" className="h-9 w-9 shrink-0" /><span className="min-w-0 text-xs font-semibold text-stone-700">{recipe.name}<span className="font-normal text-stone-400"> · {round(item.cal)} kcal</span></span></div>
+                      : <p key={item.id} className="mt-0.5 flex items-start gap-1.5 text-xs text-stone-700"><Check size={12} className="mt-0.5 shrink-0 text-emerald-600" />{item.name}<span className="text-stone-400">· {item.qty}</span></p>;
+                  })}
+                  {skipped.length > 0 && <p className="mt-1 text-[11px] text-stone-400">Non pris : {skipped.map(item => item.name).join(', ')}</p>}
+                </div>
+              </li>
+            ))}
+          </ul>}
+    </article>
+  );
+}
 
 const measureFields = [
   ['poids', 'Poids', 'kg'], ['bicepsD', 'Biceps D', 'cm'], ['bicepsG', 'Biceps G', 'cm'],
@@ -78,6 +124,10 @@ export default function CoachClientFile({ client, onBack }) {
   const questionnaire = file?.profile?.questionnaire_json || {};
   const recipePreferences = useMemo(() => buildPreferences(file?.profile?.questionnaire_json || {}), [file?.profile?.questionnaire_json]);
   const planDateKey = localDateKey();
+  const targetForMode = modeId => {
+    const mode = Object.values(file?.profile?.plan_modes_json || {}).find(item => item.id === modeId);
+    return mode?.plan ? targetForPlan(mode.plan) : null;
+  };
   const adherenceHistory = useMemo(() => {
     if (!file) return null;
     const modes = file?.profile?.plan_modes_json || {};
@@ -121,14 +171,14 @@ export default function CoachClientFile({ client, onBack }) {
         <span className="flex items-center gap-1.5 rounded-full bg-emerald-100 px-3 py-1.5 text-[11px] font-black text-emerald-700"><ShieldCheck size={14} /> Consentement actif</span>
       </div>
 
-      <header className="rounded-3xl bg-gradient-to-br from-slate-950 to-violet-950 p-5 text-white shadow-lg">
-        <p className="text-xs font-bold uppercase tracking-widest text-violet-200">Dossier client</p>
-        <h1 className="mt-1 text-2xl font-black">{file?.profile?.display_name || client.display_name || client.label}</h1>
-        <p className="mt-1 break-all text-xs text-slate-300">{client.email}</p>
+      <header className="rounded-3xl border border-stone-200 bg-white p-5 shadow-sm">
+        <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-stone-500">Dossier client</p>
+        <h1 className="mt-1 font-display text-[28px] font-semibold leading-tight text-stone-900">{file?.profile?.display_name || client.display_name || client.label}</h1>
+        <p className="mt-1 break-all text-xs text-stone-500">{client.email}</p>
       </header>
 
-      <nav className="flex gap-1 overflow-x-auto rounded-2xl border border-slate-200 bg-white p-1 shadow-sm">
-        {tabs.map(([id, label, Icon]) => <button key={id} onClick={() => setTab(id)} className={`flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl px-3 text-xs font-black ${tab === id ? 'bg-violet-600 text-white' : 'text-slate-500'}`}><Icon size={15} /> {label}</button>)}
+      <nav className="flex gap-1 overflow-x-auto rounded-2xl border border-stone-200 bg-white p-1 shadow-sm">
+        {tabs.map(([id, label, Icon]) => <button key={id} onClick={() => setTab(id)} className={`flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl px-3 text-xs font-bold ${tab === id ? 'bg-stone-900 text-white' : 'text-stone-500'}`}><Icon size={15} /> {label}</button>)}
       </nav>
 
       {loading && <div className="flex items-center justify-center gap-2 rounded-2xl bg-white p-10 text-sm text-slate-500"><Loader2 size={19} className="animate-spin" /> Chargement du dossier…</div>}
@@ -147,7 +197,7 @@ export default function CoachClientFile({ client, onBack }) {
 
       {!loading && file && tab === 'plan' && <div className="space-y-4">{planModes.map(mode => <section key={mode.id} className={`space-y-3 rounded-3xl border p-3 ${mode.id === currentMode ? 'border-violet-300 bg-violet-50/40 ring-2 ring-violet-100' : 'border-slate-200 bg-slate-50/60'}`}><div className="flex items-center justify-between px-1 pt-1"><h2 className="font-black text-slate-900">{mode.emoji} {mode.label}</h2>{mode.id === currentMode && <span className="rounded-full bg-violet-100 px-2 py-1 text-[10px] font-black text-violet-700">Mode actuel</span>}</div><MacroSummary values={mode.target || {}} compact />{(mode.plan || []).map(meal => <PlanMealCard key={`${mode.id}-${meal.id}`} meal={meal} preferences={recipePreferences} dateKey={planDateKey} avoid={avoidByMode[mode.id]?.[meal.id]} />)}</section>)}<SupplementsCard questionnaire={questionnaire} /></div>}
 
-      {!loading && file && tab === 'journal' && <div className="space-y-3">{(file.daily || []).length === 0 ? <p className="rounded-2xl bg-white p-8 text-center text-sm text-slate-500">Aucune journée synchronisée.</p> : (file.daily || []).map(row => { const consumed = consumedMacros(row); const done = Object.values(row.status_json || {}).filter(value => value === 'done').length; const skipped = Object.values(row.status_json || {}).filter(value => value === 'skip').length; return <article key={`${row.date_key}-${row.mode_id}`} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"><div className="flex items-start justify-between gap-3"><div><h2 className="font-black text-slate-900">{formatDate(row.date_key)}</h2><p className="text-xs font-bold capitalize text-violet-600">Mode {row.mode_id}</p></div><p className="text-xs text-slate-400">{done} pris · {skipped} non pris</p></div><div className="mt-3"><MacroCards values={consumed} /></div></article>; })}</div>}
+      {!loading && file && tab === 'journal' && <div className="space-y-3">{(file.daily || []).length === 0 ? <p className="rounded-2xl bg-white p-8 text-center text-sm text-stone-500">Aucune journée synchronisée.</p> : (file.daily || []).map(row => <CoachDayCard key={`${row.date_key}-${row.mode_id}`} row={row} target={targetForMode(row.mode_id)} />)}</div>}
 
       {!loading && file && tab === 'measures' && <div className="space-y-3">{measurements.length === 0 ? <p className="rounded-2xl bg-white p-8 text-center text-sm text-slate-500">Aucune mesure enregistrée.</p> : measurements.map(entry => <article key={entry.id || entry.date} className="rounded-2xl border border-slate-200 bg-white shadow-sm"><h2 className="border-b border-slate-100 p-4 font-black text-slate-900">{formatDate(entry.date)}</h2><div className="grid grid-cols-4">{measureFields.map(([key, label, unit]) => <div key={key} className="border-b border-r border-slate-100 p-2 text-center"><p className="text-[9px] text-slate-400">{label}</p><p className="text-sm font-black text-slate-800">{entry[key] || '—'}{entry[key] && <span className="ml-0.5 text-[9px] text-slate-400">{unit}</span>}</p></div>)}</div></article>)}</div>}
 

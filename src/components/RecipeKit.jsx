@@ -114,7 +114,7 @@ export function RecipeDetailSheet({ fitted, mealLabel, onClose, onUse, useLabel 
     <div className="fixed inset-0 z-[95] flex items-end justify-center bg-stone-950/60 sm:items-center" role="dialog" aria-modal="true" aria-label={recipe.name}>
       <div className="max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-t-3xl bg-white pb-[env(safe-area-inset-bottom)] shadow-2xl sm:rounded-3xl" style={{ overscrollBehavior: 'contain' }}>
         <div className="relative">
-          <RecipeImage recipe={recipe} width={900} rounded="rounded-none" className="aspect-[4/3] w-full sm:rounded-t-3xl" />
+          <RecipeImage recipe={recipe} width={900} rounded="rounded-none" className="h-60 w-full sm:h-72 sm:rounded-t-3xl" />
           <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/70 via-black/10 to-transparent" />
           <button type="button" onClick={onClose} aria-label="Fermer" className="absolute right-3 top-3 flex h-11 w-11 items-center justify-center rounded-full bg-white/90 text-stone-700 shadow"><X size={20} /></button>
           <div className="absolute inset-x-0 bottom-0 p-5 text-white">
@@ -201,7 +201,7 @@ export function PlanMealCard({ meal, preferences, dateKey, onUseRecipe, avoid = 
       {featured ? (
         <div className="p-4 pt-3">
           <button type="button" onClick={() => setOpenRecipe(featured)} className="group relative block w-full overflow-hidden rounded-2xl text-left">
-            <RecipeImage recipe={featured.recipe} width={720} rounded="rounded-2xl" className="aspect-[16/10] w-full" />
+            <RecipeImage recipe={featured.recipe} width={720} rounded="rounded-2xl" className="h-48 w-full sm:h-60" />
             <span className="pointer-events-none absolute inset-0 rounded-2xl bg-gradient-to-t from-black/75 via-black/15 to-transparent" />
             <span className="absolute left-3 top-3 rounded-full bg-white/95 px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.14em] text-stone-800">Suggestion du jour</span>
             <span className="absolute inset-x-0 bottom-0 p-3.5 text-white">
@@ -251,7 +251,7 @@ export function MealRecipeStrip({ meal, preferences, dateKey, avoid = NO_AVOID, 
   if (!featured) return null;
   return (
     <>
-      <button type="button" onClick={() => setOpenRecipe(featured)} className="-mt-1 flex w-full items-center gap-2.5 rounded-b-xl border border-t-0 border-stone-200 bg-white px-2.5 py-2 text-left">
+      <button type="button" onClick={() => setOpenRecipe(featured)} className="flex w-full items-center gap-2.5 rounded-2xl border border-dashed border-stone-300 bg-white px-2.5 py-2 text-left">
         <RecipeImage recipe={featured.recipe} width={160} rounded="rounded-lg" className="h-10 w-10 shrink-0" />
         <span className="min-w-0 flex-1">
           <span className="block text-[10px] font-bold uppercase tracking-[0.14em] text-stone-400">Idée recette</span>

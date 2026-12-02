@@ -23,7 +23,7 @@ import AccountSettings from './components/AccountSettings.jsx';
 import CoachDashboard from './components/CoachDashboard.jsx';
 import ClientCoachAccess from './components/ClientCoachAccess.jsx';
 import RecipeCalculator from './components/RecipeCalculator.jsx';
-import { MacroSummary, MealRecipeStrip, PlanMealCard, planTotals } from './components/RecipeKit.jsx';
+import { MacroSummary, MealIcon, MealRecipeStrip, PlanMealCard, planTotals } from './components/RecipeKit.jsx';
 import AdherencePanel from './components/AdherencePanel.jsx';
 import SupplementsCard from './components/SupplementsCard.jsx';
 import DailyTipModal from './components/DailyTipModal.jsx';
@@ -1151,7 +1151,7 @@ const BigRing = ({ label, current, target, color, unit = '' }) => {
           <div className="text-[9px] sm:text-[10px] text-slate-400 mt-0.5">/{target.toFixed(0)}{unit}</div>
         </div>
       </div>
-      <div className={`text-[10px] font-bold mt-2 tracking-widest ${isOverflow ? 'text-red-600' : 'text-slate-500'}`}>{label}{isOverflow && ' ⚠'}</div>
+      <div className={`text-[10px] font-bold mt-2 tracking-widest ${isOverflow ? 'text-red-600' : 'text-slate-500'}`}>{label}</div>
     </div>
   );
 };
@@ -1167,7 +1167,7 @@ const RemainingDisplay = ({ value, unit, label, color }) => {
         {isOverflow && '+'}{formatted} {unit}
       </div>
       <div className={`text-[9px] sm:text-xs mt-0.5 ${isOverflow ? 'text-red-500 font-semibold' : 'text-slate-500'}`}>
-        {isOverflow ? 'en trop 🚨' : label}
+        {isOverflow ? 'en trop' : label}
       </div>
     </div>
   );
@@ -1216,7 +1216,7 @@ const TabBtn = ({ active, onClick, children, badge }) => (
     <span className="inline-flex items-center gap-1.5">
       {children}
       {badge > 0 && (
-        <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold ${active ? 'bg-violet-600 text-white' : 'bg-slate-200 text-slate-600'}`}>
+        <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold ${active ? 'bg-stone-900 text-white' : 'bg-stone-200 text-stone-600'}`}>
           {badge}
         </span>
       )}
@@ -1374,17 +1374,17 @@ const MealCard = ({ meal, status, realQty, isCollapsed, onToggleCollapse, onTogg
   const allHandled = meal.items.every(i => status[`${meal.id}-${i.id}`]);
 
   return (
-    <div className={`bg-gradient-to-br ${meal.color} rounded-xl border ${meal.border} overflow-hidden`}>
+    <div className="overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm">
       <div className="flex items-center justify-between p-3 cursor-pointer" onClick={() => onToggleCollapse(meal.id)}>
         <div className="flex items-center gap-3 min-w-0">
-          <span className="text-xl">{meal.icon}</span>
+          <MealIcon meal={meal} />
           <div className="min-w-0">
-            <h2 className="font-bold text-slate-800 text-sm flex items-center gap-1.5 flex-wrap">
+            <h2 className="font-bold text-stone-900 text-[15px] flex items-center gap-1.5 flex-wrap">
               {meal.name}
-              {meal.suggestedTime && <span className="rounded-full bg-white/80 px-1.5 py-0.5 text-[9px] font-bold text-violet-700">vers {meal.suggestedTime}</span>}
-              {meal.conditional && <span className="text-[9px] bg-indigo-100 text-indigo-700 px-1.5 py-0.5 rounded-full font-bold">conditionnel</span>}
+              {meal.suggestedTime && <span className="rounded-full bg-stone-100 px-1.5 py-0.5 text-[10px] font-semibold text-stone-600">vers {meal.suggestedTime}</span>}
+              {meal.conditional && <span className="text-[10px] bg-stone-100 text-stone-600 px-1.5 py-0.5 rounded-full font-semibold">selon ta journée</span>}
             </h2>
-            <p className="text-[11px] text-slate-600 mt-0.5">
+            <p className="text-[11px] tabular-nums text-stone-500 mt-0.5">
               {mealConsumed.cal.toFixed(0)} / {mealTarget.cal.toFixed(0)} kcal · {mealConsumed.p.toFixed(0)}g P
             </p>
             {/* Macro circles */}
@@ -1418,7 +1418,7 @@ const MealCard = ({ meal, status, realQty, isCollapsed, onToggleCollapse, onTogg
         </div>
         <div className="flex items-center gap-2 flex-shrink-0">
           {!allHandled && (
-            <button onClick={(e) => { e.stopPropagation(); onValidateMeal(meal.id); }} className="text-[11px] sm:text-[11px] bg-white/70 active:bg-white text-slate-700 px-2.5 py-1.5 sm:px-2 sm:py-1 rounded-lg font-semibold border border-white/50">
+            <button onClick={(e) => { e.stopPropagation(); onValidateMeal(meal.id); }} className="min-h-9 text-[11px] bg-stone-900 active:bg-stone-800 text-white px-2.5 py-1.5 rounded-lg font-semibold">
               Tout valider
             </button>
           )}
@@ -1467,9 +1467,9 @@ const MealCard = ({ meal, status, realQty, isCollapsed, onToggleCollapse, onTogg
                   onClick={() => onToggleItem(meal.id, item.id)}
                   onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onToggleItem(meal.id, item.id); } }}
                   className={`cursor-pointer w-full text-left flex items-center gap-2.5 p-3 sm:p-2.5 rounded-lg transition-all ${
-                    s === 'done' ? 'bg-emerald-100/80 border border-emerald-200' :
-                    s === 'skip' ? 'bg-slate-100/80 border border-slate-200 opacity-60' :
-                    'bg-white/70 border border-white active:bg-white'
+                    s === 'done' ? 'bg-emerald-50 border border-emerald-200' :
+                    s === 'skip' ? 'bg-stone-50 border border-stone-200 opacity-60' :
+                    'bg-stone-50/60 border border-stone-100 active:bg-stone-100'
                   }`}>
                   <div className={`w-6 h-6 sm:w-5 sm:h-5 rounded flex items-center justify-center flex-shrink-0 ${
                     s === 'done' ? 'bg-emerald-500 text-white' :
@@ -2964,7 +2964,7 @@ const ModeSwitcher = ({ currentProfile, currentMode, onSelect }) => {
   // Si 4+ modes, on serre pour tenir sur mobile en une ligne
   const isDense = modes.length >= 4;
   return (
-    <div className="flex gap-1 sm:gap-1.5 mb-4 bg-white rounded-2xl shadow-sm border border-slate-200 p-1 sm:p-1.5">
+    <div className="flex gap-1 sm:gap-1.5 mb-4 bg-white rounded-2xl shadow-sm border border-stone-200 p-1 sm:p-1.5">
       {modes.map(m => {
         const isActive = m.id === currentMode;
         return (
@@ -2974,11 +2974,10 @@ const ModeSwitcher = ({ currentProfile, currentMode, onSelect }) => {
             title={m.desc}
             className={`flex-1 min-w-0 flex items-center justify-center gap-0.5 sm:gap-1 ${isDense ? 'py-2 px-0.5 sm:px-1' : 'py-2.5 px-2'} rounded-xl font-semibold ${isDense ? 'text-[10px] sm:text-sm' : 'text-xs sm:text-sm'} transition-all whitespace-nowrap ${
               isActive
-                ? 'bg-slate-900 text-white shadow-sm'
-                : 'text-slate-500 active:bg-slate-100'
+                ? 'bg-stone-900 text-white shadow-sm'
+                : 'text-stone-500 active:bg-stone-100'
             }`}
           >
-            <span className={isDense ? 'text-xs sm:text-base' : 'text-base'}>{m.emoji}</span>
             <span className="truncate">{m.label}</span>
           </button>
         );
@@ -4534,7 +4533,7 @@ RÈGLES
   const stateChanged = changesSinceAnalysis > 0;
 
   return (
-    <div className="min-h-screen bg-slate-50 p-3 sm:p-6">
+    <div className="min-h-screen bg-stone-50 p-3 sm:p-6">
       <div className="max-w-3xl mx-auto pb-24 safe-bottom">
         {previewMode && (
           <div className="mb-3 flex items-center justify-between gap-3 rounded-2xl border border-violet-200 bg-violet-50 p-3 shadow-sm">
@@ -4548,18 +4547,15 @@ RÈGLES
         {/* Header */}
         <div className="flex items-center justify-between mb-3 px-1">
           <div>
-            <h1 className="text-lg sm:text-xl font-bold text-slate-800 flex items-center gap-2">
-              <Sparkles className="text-violet-500" size={18} />
-              Coach Nutrition
-            </h1>
-            <p className="text-[11px] text-slate-500">{currentTime.toLocaleDateString('fr-FR', { weekday: 'long' })} {dateLabel} · {timeLabel}</p>
+            <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-stone-500">{currentTime.toLocaleDateString('fr-FR', { weekday: 'long' })} {dateLabel} · {timeLabel}</p>
+            <h1 className="mt-0.5 font-display text-[26px] font-semibold leading-tight text-stone-900">Ton journal</h1>
           </div>
           <div className="flex items-center gap-1">
             <button
               type="button"
               onClick={handleSignOut}
               disabled={signingOut}
-              className="flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-[11px] font-semibold text-slate-600 shadow-sm transition active:scale-[0.98] active:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-70"
+              className="flex min-h-10 items-center gap-1 rounded-xl border border-stone-200 bg-white px-2.5 py-2 text-[11px] font-semibold text-stone-600 shadow-sm transition active:scale-[0.98] active:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-70"
               title={previewMode ? "Quitter l’aperçu" : "Se déconnecter"}
             >
               <LogOut size={14} />
@@ -4572,10 +4568,11 @@ RÈGLES
         </div>
 
         {/* Profile + Mode Switchers */}
-        <div className="mb-2 flex items-center justify-between rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-500 shadow-sm">
-          <span>{BASE_PROFILE[accountProfileId].avatar} Compte de <strong className="text-slate-700">{BASE_PROFILE[accountProfileId].name}</strong></span>
-          <span className={syncState === 'synced' ? 'text-emerald-600' : syncState === 'offline' ? 'text-amber-600' : syncState === 'preview' ? 'text-violet-600' : 'text-slate-400'}>
-            {syncState === 'synced' ? '☁ Sauvegardé' : syncState === 'offline' ? 'Hors ligne' : syncState === 'saving' ? 'Sauvegarde…' : syncState === 'preview' ? '👁 Aperçu local' : 'Synchronisation…'}
+        <div className="mb-2 flex items-center justify-between rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs text-stone-500 shadow-sm">
+          <span>Compte de <strong className="text-stone-800">{BASE_PROFILE[accountProfileId].name}</strong></span>
+          <span className={`inline-flex items-center gap-1.5 ${syncState === 'synced' ? 'text-emerald-700' : syncState === 'offline' ? 'text-amber-700' : 'text-stone-500'}`}>
+            <span className={`h-1.5 w-1.5 rounded-full ${syncState === 'synced' ? 'bg-emerald-500' : syncState === 'offline' ? 'bg-amber-500' : 'bg-stone-300'}`} />
+            {syncState === 'synced' ? 'Sauvegardé' : syncState === 'offline' ? 'Hors ligne' : syncState === 'saving' ? 'Sauvegarde…' : syncState === 'preview' ? 'Aperçu local' : 'Synchronisation…'}
           </span>
         </div>
         <ModeSwitcher currentProfile={currentProfile} currentMode={currentMode} onSelect={handleModeSwitch} />
@@ -4619,16 +4616,16 @@ RÈGLES
               setMeasurementCaptureRequest({ id: Date.now(), dateKey: weighInAction.dateKey });
               setActiveSection('mesures');
             }}
-            className="mb-4 mt-3 w-full rounded-2xl border border-violet-300 bg-violet-50 p-4 text-left text-violet-950 shadow-sm transition active:scale-[0.99] active:bg-violet-100"
+            className="mb-4 mt-3 w-full rounded-2xl border border-stone-200 bg-white p-4 text-left text-stone-900 shadow-sm transition active:scale-[0.99] active:bg-stone-50"
             aria-label={`Ajouter la pesée du ${weighInAction.dayLabel}`}
           >
             <div className="flex items-center justify-between gap-3">
               <div>
-                <p className="text-sm font-black">⚖️ Pesée requise · Phase {weighInAction.phase.id === 'initial' ? '1' : weighInAction.phase.id === 'adjustment' ? '2' : '3'}</p>
-                <p className="mt-1 text-xs leading-relaxed">Aujourd’hui {weighInAction.dayLabel}, ajoute ton poids du matin à jeun. La carte disparaîtra dès l’enregistrement.</p>
-                <span className="mt-2 inline-flex min-h-10 items-center rounded-xl bg-violet-600 px-3 text-xs font-black text-white">Ajouter mon poids →</span>
+                <p className="text-sm font-bold">Pesée requise · Phase {weighInAction.phase.id === 'initial' ? '1' : weighInAction.phase.id === 'adjustment' ? '2' : '3'}</p>
+                <p className="mt-1 text-xs leading-relaxed text-stone-600">Aujourd’hui {weighInAction.dayLabel}, ajoute ton poids du matin à jeun. La carte disparaîtra dès l’enregistrement.</p>
+                <span className="mt-2 inline-flex min-h-10 items-center rounded-xl bg-stone-900 px-3 text-xs font-bold text-white">Ajouter mon poids</span>
               </div>
-              <span className="shrink-0 rounded-full bg-white px-3 py-1.5 text-[10px] font-black text-violet-700">Semaine {weighInAction.phase.week}</span>
+              <span className="shrink-0 rounded-full bg-stone-100 px-3 py-1.5 text-[10px] font-bold text-stone-700">Semaine {weighInAction.phase.week}</span>
             </div>
           </button>
         )}
@@ -4637,16 +4634,15 @@ RÈGLES
         )}
 
         {/* DASHBOARD */}
-        <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-6 mb-4">
+        <div className="bg-white rounded-3xl shadow-sm border border-stone-200 p-4 sm:p-6 mb-4">
           <div className="mb-5">
-            <h2 className="text-lg font-bold text-slate-800 flex items-center gap-2">
-              <span className="text-xl">{user.avatar}</span>
-              Analyse de {user.name} <span className="text-sm font-medium text-slate-500">· {user.modeEmoji} {user.modeLabel}</span> — {dateLabel}
+            <h2 className="font-display text-xl font-semibold text-stone-900">
+              Ta journée <span className="font-sans text-sm font-medium text-stone-500">· {user.modeLabel} · {dateLabel}</span>
             </h2>
-            <p className="text-xs text-slate-500 mt-0.5">{subtitle}</p>
+            <p className="text-xs text-stone-500 mt-0.5">{subtitle}</p>
           </div>
 
-          <div className="text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-4">
+          <div className="text-[10px] font-bold uppercase tracking-[0.16em] text-stone-400 mb-4">
             Macros consommées à {timeLabel}
           </div>
 
@@ -4657,7 +4653,7 @@ RÈGLES
             <BigRing label="LIP"  current={consumed.l} target={target.l} color={RING_COLORS.l} unit="g" />
           </div>
 
-          <div className="grid grid-cols-4 gap-1 sm:gap-3 mb-5 pb-5 border-b border-slate-100">
+          <div className="grid grid-cols-4 gap-1 sm:gap-3 mb-5 pb-5 border-b border-stone-100">
             <RemainingDisplay value={remaining.cal} unit="kcal" label="restantes" color="text-blue-600" />
             <RemainingDisplay value={remaining.p} unit="g P" label="à rattraper" color={remaining.p > target.p * 0.3 ? "text-red-600" : "text-emerald-600"} />
             <RemainingDisplay value={remaining.g} unit="g G" label="restants" color="text-amber-600" />
@@ -4701,8 +4697,8 @@ RÈGLES
               disabled={!canAnalyze}
               className={`w-full font-bold text-sm py-3 px-4 rounded-xl flex items-center justify-center gap-2 transition-all ${
                 canAnalyze
-                  ? `bg-gradient-to-r ${user.accentGradient} hover:brightness-110 text-white shadow-sm`
-                  : 'bg-slate-200 text-slate-400 cursor-not-allowed'
+                  ? 'bg-stone-900 text-white shadow-sm active:bg-stone-800'
+                  : 'bg-stone-200 text-stone-400 cursor-not-allowed'
               }`}
             >
               {insightLoading ? (
@@ -5042,7 +5038,8 @@ RÈGLES
 
       </div>{/* end journal */}
 
-      {/* Additional sections */}
+      {/* Additional sections : même largeur que le Journal (lisible sur grand écran) */}
+      <div className="mx-auto max-w-3xl">
       {activeSection === 'plan' && (
         <div className="pt-2"><PlanAlimView currentProfile={currentProfile} currentModeId={currentMode} preferences={recipePreferences} onUseRecipe={applyRecipeToMeal} questionnaire={questionnaire} /></div>
       )}
@@ -5063,6 +5060,7 @@ RÈGLES
       {activeSection === 'coach' && accessContext?.is_coach && (
         <CoachDashboard onBack={() => setActiveSection('settings')} />
       )}
+      </div>
       {scannerTarget && (
         <RealtimeScanner
           mealId={scannerTarget.mealId}
