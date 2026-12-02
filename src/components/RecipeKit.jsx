@@ -179,7 +179,41 @@ export function RecipeDetailSheet({ fitted, mealLabel, onClose, onUse, useLabel 
 // et la composition de base (quantités arrondies) repliable.
 const NO_AVOID = [];
 
-export function PlanMealCard({ meal, preferences, dateKey, onUseRecipe, avoid = NO_AVOID }) {
+function MealRing({ pct, state }) {
+  const r = 15;
+  const circ = 2 * Math.PI * r;
+  const color = state === 'skip' ? '#a8a29e' : pct > 1.1 ? '#e11d48' : '#059669';
+  return (
+    <svg viewBox="0 0 38 38" className="h-10 w-10 shrink-0 -rotate-90" aria-hidden="true">
+      <circle cx="19" cy="19" r={r} fill="none" stroke="#f5f5f4" strokeWidth="5" />
+      <circle cx="19" cy="19" r={r} fill="none" stroke={color} strokeWidth="5" strokeLinecap="round" strokeDasharray={circ} strokeDashoffset={circ * (1 - Math.min(1, pct))} className="transition-all duration-500" />
+    </svg>
+  );
+}
+
+// Suivi du repas dans le Plan : rondelle d'évolution + « Fait » / « Pas pris ».
+function MealProgressRow({ progress, onMealState }) {
+  const { state, eatenCal, targetCal } = progress;
+  const pct = targetCal > 0 ? eatenCal / targetCal : 0;
+  const label = state === 'done' ? 'Fait' : state === 'skip' ? 'Pas pris' : state === 'partial' ? 'En cours' : 'À faire';
+  return (
+    <div className="mx-4 mt-3 flex items-center gap-3 rounded-2xl bg-stone-50 p-2.5">
+      <MealRing pct={pct} state={state} />
+      <div className="min-w-0 flex-1">
+        <p className={`text-sm font-bold ${state === 'done' ? 'text-emerald-700' : state === 'skip' ? 'text-stone-500' : 'text-stone-900'}`}>{label}</p>
+        <p className="text-[11px] tabular-nums text-stone-500">{Math.round(eatenCal)} / {Math.round(targetCal)} kcal</p>
+      </div>
+      {onMealState && (state === 'done' || state === 'skip'
+        ? <button type="button" onClick={() => onMealState('reset')} className="min-h-11 rounded-xl border border-stone-200 bg-white px-3 text-xs font-semibold text-stone-600">Annuler</button>
+        : <div className="flex gap-1.5">
+            <button type="button" onClick={() => onMealState('skip')} className="min-h-11 rounded-xl border border-stone-200 bg-white px-3 text-xs font-semibold text-stone-600">Pas pris</button>
+            <button type="button" onClick={() => onMealState('done')} className="flex min-h-11 items-center gap-1 rounded-xl bg-stone-900 px-3 text-xs font-bold text-white"><CheckCircle2 size={14} /> Fait</button>
+          </div>)}
+    </div>
+  );
+}
+
+export function PlanMealCard({ meal, preferences, dateKey, onUseRecipe, avoid = NO_AVOID, progress = null, onMealState = null }) {
   const [openRecipe, setOpenRecipe] = useState(null);
   const [showBase, setShowBase] = useState(false);
   const [shift, setShift] = useState(0);
@@ -197,6 +231,8 @@ export function PlanMealCard({ meal, preferences, dateKey, onUseRecipe, avoid = 
         </div>
         <div className="shrink-0 text-right"><p className="text-sm font-bold tabular-nums text-stone-900">{fmt(macros.cal)} kcal</p><p className="text-[10px] font-medium tabular-nums text-stone-400">P {fmt(macros.p)} · G {fmt(macros.g)} · L {fmt(macros.l)}</p></div>
       </header>
+
+      {progress && <MealProgressRow progress={progress} onMealState={onMealState} />}
 
       {featured ? (
         <div className="p-4 pt-3">
@@ -254,7 +290,7 @@ export function MealRecipeStrip({ meal, preferences, dateKey, avoid = NO_AVOID, 
       <button type="button" onClick={() => setOpenRecipe(featured)} className="flex w-full items-center gap-2.5 rounded-2xl border border-dashed border-stone-300 bg-white px-2.5 py-2 text-left">
         <RecipeImage recipe={featured.recipe} width={160} rounded="rounded-lg" className="h-10 w-10 shrink-0" />
         <span className="min-w-0 flex-1">
-          <span className="block text-[10px] font-bold uppercase tracking-[0.14em] text-stone-400">Idée recette</span>
+          <span className="block text-[11px] font-bold uppercase tracking-[0.12em] text-stone-400">Idée recette</span>
           <span className="block truncate text-[13px] font-semibold text-stone-800">{featured.recipe.name}</span>
         </span>
         <span className="shrink-0 text-[11px] font-bold tabular-nums text-stone-500">{featured.totals.cal} kcal</span>

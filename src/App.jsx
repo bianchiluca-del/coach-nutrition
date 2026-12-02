@@ -1173,6 +1173,42 @@ const RemainingDisplay = ({ value, unit, label, color }) => {
   );
 };
 
+// Résumé du jour compact : 4 rondelles d'évolution + ce qu'il reste.
+const SUMMARY_RINGS = [
+  { key: 'cal', label: 'Kcal', unit: '', color: '#1c1917' },
+  { key: 'p', label: 'Protéines', unit: 'g', color: '#059669' },
+  { key: 'g', label: 'Glucides', unit: 'g', color: '#d97706' },
+  { key: 'l', label: 'Lipides', unit: 'g', color: '#0284c7' },
+];
+const DaySummaryBar = ({ consumed, target, remaining, title = 'Ta journée' }) => (
+  <section className="mb-3 rounded-3xl border border-stone-200 bg-white p-3 shadow-sm" aria-label={title}>
+    <div className="grid grid-cols-4 gap-1">
+      {SUMMARY_RINGS.map(({ key, label, unit, color }) => {
+        const goal = Number(target?.[key]) || 0;
+        const eaten = Number(consumed?.[key]) || 0;
+        const left = Number(remaining?.[key]) || 0;
+        const over = eaten > goal * 1.05 && goal > 0;
+        const r = 22;
+        const circ = 2 * Math.PI * r;
+        const pct = goal > 0 ? Math.min(1, eaten / goal) : 0;
+        return (
+          <div key={key} className="flex min-w-0 flex-col items-center text-center">
+            <div className="relative h-[58px] w-[58px]">
+              <svg viewBox="0 0 58 58" className="h-full w-full -rotate-90" aria-hidden="true">
+                <circle cx="29" cy="29" r={r} fill="none" stroke={over ? '#fecdd3' : '#f5f5f4'} strokeWidth="6" />
+                <circle cx="29" cy="29" r={r} fill="none" stroke={over ? '#e11d48' : color} strokeWidth="6" strokeLinecap="round" strokeDasharray={circ} strokeDashoffset={circ * (1 - pct)} className="transition-all duration-700 ease-out" />
+              </svg>
+              <span className="absolute inset-0 flex items-center justify-center text-[13px] font-extrabold tabular-nums text-stone-900">{Math.round(eaten)}</span>
+            </div>
+            <p className="mt-1 text-[11px] font-semibold text-stone-700">{label}</p>
+            <p className={`text-[11px] tabular-nums ${over ? 'font-semibold text-rose-600' : 'text-stone-500'}`}>{over ? `+${Math.round(-left)}${unit} en trop` : `reste ${Math.round(Math.max(0, left))}${unit}`}</p>
+          </div>
+        );
+      })}
+    </div>
+  </section>
+);
+
 const ObservationCard = ({ severity, title, description }) => {
   const cfg = {
     alert: { dot: 'bg-red-500', bg: 'bg-red-50' },
@@ -1375,54 +1411,32 @@ const MealCard = ({ meal, status, realQty, isCollapsed, onToggleCollapse, onTogg
 
   return (
     <div className="overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm">
-      <div className="flex items-center justify-between p-3 cursor-pointer" onClick={() => onToggleCollapse(meal.id)}>
+      <div role="button" tabIndex={0} aria-expanded={!isCollapsed} className="flex items-center justify-between p-3 cursor-pointer" onClick={() => onToggleCollapse(meal.id)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onToggleCollapse(meal.id); } }}>
         <div className="flex items-center gap-3 min-w-0">
           <MealIcon meal={meal} />
           <div className="min-w-0">
             <h2 className="font-bold text-stone-900 text-[15px] flex items-center gap-1.5 flex-wrap">
               {meal.name}
-              {meal.suggestedTime && <span className="rounded-full bg-stone-100 px-1.5 py-0.5 text-[10px] font-semibold text-stone-600">vers {meal.suggestedTime}</span>}
-              {meal.conditional && <span className="text-[10px] bg-stone-100 text-stone-600 px-1.5 py-0.5 rounded-full font-semibold">selon ta journée</span>}
+              {meal.suggestedTime && <span className="rounded-full bg-stone-100 px-1.5 py-0.5 text-[11px] font-semibold text-stone-600">vers {meal.suggestedTime}</span>}
+              {meal.conditional && <span className="text-[11px] bg-stone-100 text-stone-600 px-1.5 py-0.5 rounded-full font-semibold">selon ta journée</span>}
             </h2>
             <p className="text-[11px] tabular-nums text-stone-500 mt-0.5">
               {mealConsumed.cal.toFixed(0)} / {mealTarget.cal.toFixed(0)} kcal · {mealConsumed.p.toFixed(0)}g P
             </p>
-            {/* Macro circles */}
-            <div className="flex gap-1 mt-1.5 flex-wrap">
-              {[
-                { label: 'kcal', val: mealTarget.cal, consumed: mealConsumed.cal, bg: 'bg-orange-100', text: 'text-orange-700', ring: '#f97316' },
-                { label: 'P',    val: mealTarget.p,   consumed: mealConsumed.p,   bg: 'bg-emerald-100', text: 'text-emerald-700', ring: '#10b981' },
-                { label: 'G',    val: mealTarget.g,   consumed: mealConsumed.g,   bg: 'bg-blue-100',    text: 'text-blue-700',    ring: '#3b82f6' },
-                { label: 'L',    val: mealTarget.l,   consumed: mealConsumed.l,   bg: 'bg-pink-100',    text: 'text-pink-700',    ring: '#ec4899' },
-              ].map(({ label, val, consumed, bg, text, ring }) => {
-                const pct = val > 0 ? Math.min(consumed / val, 1) : 0;
-                const r = 9; const circ = 2 * Math.PI * r;
-                return (
-                  <div key={label} className="flex flex-col items-center gap-0.5" title={`${label}: ${consumed.toFixed(0)} / ${val.toFixed(0)}`}>
-                    <svg width="26" height="26" viewBox="0 0 26 26">
-                      <circle cx="13" cy="13" r={r} fill="none" stroke="#e2e8f0" strokeWidth="3.5"/>
-                      <circle cx="13" cy="13" r={r} fill="none" stroke={ring} strokeWidth="3.5"
-                        strokeDasharray={circ}
-                        strokeDashoffset={circ * (1 - pct)}
-                        strokeLinecap="round"
-                        transform="rotate(-90 13 13)"
-                      />
-                    </svg>
-                    <span className={`text-[8px] font-bold ${text} leading-none`}>{label}</span>
-                    <span className="text-[8px] text-slate-500 leading-none">{val.toFixed(0)}{label !== 'kcal' ? 'g' : ''}</span>
-                  </div>
-                );
-              })}
+            {/* Progression du repas (lisible, sans mini-anneaux) */}
+            <div className="mt-2 h-1.5 w-40 max-w-full overflow-hidden rounded-full bg-stone-100">
+              <div className={`h-full rounded-full ${mealConsumed.cal > mealTarget.cal * 1.1 ? 'bg-rose-500' : 'bg-emerald-500'}`} style={{ width: `${mealTarget.cal > 0 ? Math.min(100, (mealConsumed.cal / mealTarget.cal) * 100) : 0}%` }} />
             </div>
+            <p className="mt-1 text-[11px] tabular-nums text-stone-400">Prévu : P {mealTarget.p.toFixed(0)} · G {mealTarget.g.toFixed(0)} · L {mealTarget.l.toFixed(0)}</p>
           </div>
         </div>
         <div className="flex items-center gap-2 flex-shrink-0">
           {!allHandled && (
-            <button onClick={(e) => { e.stopPropagation(); onValidateMeal(meal.id); }} className="min-h-9 text-[11px] bg-stone-900 active:bg-stone-800 text-white px-2.5 py-1.5 rounded-lg font-semibold">
+            <button onClick={(e) => { e.stopPropagation(); onValidateMeal(meal.id); }} className="min-h-11 text-xs bg-stone-900 active:bg-stone-800 text-white px-3 rounded-xl font-semibold">
               Tout valider
             </button>
           )}
-          {isCollapsed ? <ChevronDown size={18} className="text-slate-500" /> : <ChevronUp size={18} className="text-slate-500" />}
+          <span className="flex h-11 w-8 items-center justify-center text-stone-400" aria-hidden="true">{isCollapsed ? <ChevronDown size={20} /> : <ChevronUp size={20} />}</span>
         </div>
       </div>
       {!isCollapsed && (
@@ -1484,11 +1498,11 @@ const MealCard = ({ meal, status, realQty, isCollapsed, onToggleCollapse, onTogg
                   <div className="flex-1 min-w-0">
                     <div className={`text-sm font-medium ${s === 'skip' ? 'line-through text-slate-500' : 'text-slate-800'} flex items-center gap-1.5 flex-wrap`}>
                       {item.name} {item.qty && <span className="text-slate-500 font-normal">· {dispQty}</span>}
-                      {item.aiAdded && <span className="text-[9px] bg-violet-100 text-violet-700 px-1.5 py-0.5 rounded-full font-bold">{item.manualAdded ? 'Manuel' : 'IA'}</span>}
-                      {item.aiModified && <span className="text-[9px] bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded-full font-bold">mod.</span>}
+                      {item.aiAdded && <span className="text-[11px] bg-violet-100 text-violet-700 px-1.5 py-0.5 rounded-full font-bold">{item.manualAdded ? 'Manuel' : 'IA'}</span>}
+                      {item.aiModified && <span className="text-[11px] bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded-full font-bold">mod.</span>}
                     </div>
                     {!item.suppl && (
-                      <div className="text-[10px] text-slate-500 mt-0.5 font-mono">
+                      <div className="text-[11px] text-slate-500 mt-0.5 font-mono">
                         {dispCal} kcal · P{dispP} · G{dispG} · L{dispL}
                       </div>
                     )}
@@ -1496,7 +1510,7 @@ const MealCard = ({ meal, status, realQty, isCollapsed, onToggleCollapse, onTogg
                   {isSwappable && (
                     <button
                       onClick={(e) => { e.stopPropagation(); togglePicker(item.id); }}
-                      className={`text-[11px] sm:text-[10px] font-semibold px-2.5 py-1.5 sm:px-2 sm:py-1 rounded-md flex items-center gap-1 flex-shrink-0 border transition-colors ${
+                      className={`min-h-11 text-xs font-semibold px-3 rounded-xl flex items-center gap-1 flex-shrink-0 border transition-colors ${
                         isPickerOpen
                           ? `${accent.selectedBg} ${accent.selectedBorder} ${accent.selectedText}`
                           : 'bg-white/80 active:bg-white border-slate-200 text-slate-600'
@@ -1539,7 +1553,7 @@ const MealCard = ({ meal, status, realQty, isCollapsed, onToggleCollapse, onTogg
                     <span className="text-[11px] text-emerald-600">g</span>
                     {realQty[`${meal.id}-${item.id}`] !== undefined &&
                      realQty[`${meal.id}-${item.id}`] !== parseGrams(item.qty) && (
-                      <span className="text-[10px] text-emerald-600 font-medium">
+                      <span className="text-[11px] text-emerald-600 font-medium">
                         ({realQty[`${meal.id}-${item.id}`] > parseGrams(item.qty) ? '+' : ''}
                         {Math.round((realQty[`${meal.id}-${item.id}`] - parseGrams(item.qty)))}g vs plan)
                       </span>
@@ -1550,14 +1564,14 @@ const MealCard = ({ meal, status, realQty, isCollapsed, onToggleCollapse, onTogg
                 {/* Universal food picker */}
                 {isSwappable && isPickerOpen && (
                   <div className="bg-white/80 rounded-lg mt-1 mb-1 p-2 border border-slate-200" onClick={e => e.stopPropagation()}>
-                    <div className="text-[10px] font-bold uppercase tracking-widest text-slate-500 px-1 mb-2">
+                    <div className="text-[11px] font-bold uppercase tracking-widest text-slate-500 px-1 mb-2">
                       Changer · {origGrams}g
                     </div>
 
                     {/* Recurrents */}
                     {recurrentItems.length > 0 && (
                       <div className="mb-2">
-                        <div className="text-[9px] text-slate-400 font-semibold uppercase tracking-wider px-1 mb-1">⭐ Récurrents</div>
+                        <div className="text-[11px] text-slate-400 font-semibold uppercase tracking-wider px-1 mb-1">⭐ Récurrents</div>
                         <div className="flex flex-wrap gap-1">
                           {recurrentItems.map(food => {
                             const cal = Math.round(food.cal * origGrams / 100);
@@ -1574,7 +1588,7 @@ const MealCard = ({ meal, status, realQty, isCollapsed, onToggleCollapse, onTogg
                                 }`}
                               >
                                 <div className="font-semibold leading-tight">{food.name}</div>
-                                <div className="text-slate-500 text-[9px] mt-0.5">{cal} kcal · P{p}g</div>
+                                <div className="text-slate-500 text-[11px] mt-0.5">{cal} kcal · P{p}g</div>
                               </button>
                             );
                           })}
@@ -1618,7 +1632,7 @@ const MealCard = ({ meal, status, realQty, isCollapsed, onToggleCollapse, onTogg
                                   {food.name}
                                 </span>
                               </div>
-                              <div className="flex gap-1 flex-shrink-0 text-[9px]">
+                              <div className="flex gap-1 flex-shrink-0 text-[11px]">
                                 <span className="bg-orange-50 text-orange-600 px-1.5 py-0.5 rounded font-bold">{cal}</span>
                                 <span className="bg-emerald-50 text-emerald-600 px-1.5 py-0.5 rounded font-bold">P{p}</span>
                                 <span className="bg-blue-50 text-blue-600 px-1.5 py-0.5 rounded font-bold hidden sm:inline">G{g_}</span>
@@ -1643,14 +1657,14 @@ const MealCard = ({ meal, status, realQty, isCollapsed, onToggleCollapse, onTogg
           {!addPanel.open ? (
             <button
               onClick={(e) => { e.stopPropagation(); setAddPanel({ open: true, query: '', selected: null, grams: 100, mode: 'search' }); }}
-              className="w-full flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-lg text-[11px] font-semibold text-slate-500 hover:text-slate-700 hover:bg-slate-50 border border-dashed border-slate-200 hover:border-slate-300 transition-all"
+              className="min-h-11 w-full flex items-center justify-center gap-1.5 px-3 rounded-xl text-xs font-semibold text-stone-600 active:bg-stone-50 border border-dashed border-stone-300 transition-all"
             >
               <span className="text-base leading-none">＋</span> Ajouter un aliment hors plan
             </button>
           ) : (
             <div className="bg-slate-50 rounded-xl border border-slate-200 p-3" onClick={e => e.stopPropagation()}>
               <div className="flex items-center justify-between mb-2">
-                <span className="text-[10px] font-bold uppercase tracking-widest text-slate-500">Ajouter à {meal.name}</span>
+                <span className="text-[11px] font-bold uppercase tracking-widest text-slate-500">Ajouter à {meal.name}</span>
                 <button onClick={() => setAddPanel({ open: false, query: '', selected: null, grams: 100 })}
                   className="text-slate-400 hover:text-slate-600 text-sm font-bold px-1">✕</button>
               </div>
@@ -1701,7 +1715,7 @@ const MealCard = ({ meal, status, realQty, isCollapsed, onToggleCollapse, onTogg
                             setAddPanel({ open: false, query: '', selected: null, grams: 100, mode: 'search' });
                           }} className="min-w-0 flex-1 text-left">
                             <div className="truncate text-sm font-bold text-slate-800">⭐ {favorite.name}</div>
-                            <div className="text-[10px] text-slate-500">{favorite.portion} · {favorite.calories} kcal · P{favorite.protein} · G{favorite.carbs} · L{favorite.fat}</div>
+                            <div className="text-[11px] text-slate-500">{favorite.portion} · {favorite.calories} kcal · P{favorite.protein} · G{favorite.carbs} · L{favorite.fat}</div>
                           </button>
                           <button onClick={() => onDeleteFavorite(favorite.id)} className="min-h-10 min-w-10 rounded-lg bg-red-50 text-red-500" aria-label={`Supprimer ${favorite.name}`}>✕</button>
                         </div>
@@ -1731,7 +1745,7 @@ const MealCard = ({ meal, status, realQty, isCollapsed, onToggleCollapse, onTogg
                           ['cal', 'kcal'], ['p', 'P (g)'], ['g', 'G (g)'], ['l', 'L (g)']
                         ].map(([key, label]) => (
                           <label key={key} className="bg-white border border-slate-200 rounded-lg p-1.5 text-center">
-                            <span className="block text-[9px] text-slate-500 mb-1">{label}</span>
+                            <span className="block text-[11px] text-slate-500 mb-1">{label}</span>
                             <input
                               type="text"
                               inputMode="decimal"
@@ -1797,8 +1811,8 @@ const MealCard = ({ meal, status, realQty, isCollapsed, onToggleCollapse, onTogg
                         {addPanel.scanResult.image && <img src={addPanel.scanResult.image} alt="" className="w-14 h-14 object-contain rounded-lg flex-shrink-0"/>}
                         <div className="flex-1 min-w-0">
                           <div className="font-bold text-slate-800 text-sm">{addPanel.scanResult.name}</div>
-                          {addPanel.scanResult.brand && <div className="text-[10px] text-slate-500">{addPanel.scanResult.brand}</div>}
-                          <div className="flex gap-1 mt-1 flex-wrap text-[9px]">
+                          {addPanel.scanResult.brand && <div className="text-[11px] text-slate-500">{addPanel.scanResult.brand}</div>}
+                          <div className="flex gap-1 mt-1 flex-wrap text-[11px]">
                             <span className="bg-orange-100 text-orange-700 px-1.5 py-0.5 rounded-full font-bold">{addPanel.scanResult.cal} kcal</span>
                             <span className="bg-emerald-100 text-emerald-700 px-1.5 py-0.5 rounded-full font-bold">P{addPanel.scanResult.p}g</span>
                             <span className="bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded-full font-bold">G{addPanel.scanResult.g}g</span>
@@ -1836,7 +1850,7 @@ const MealCard = ({ meal, status, realQty, isCollapsed, onToggleCollapse, onTogg
                             className="w-full text-left flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg border border-transparent hover:border-slate-200 hover:bg-white transition-all"
                           >
                             <span className="text-sm font-medium text-slate-800 flex-1">{food.name}</span>
-                            <div className="flex gap-1 text-[9px] flex-shrink-0">
+                            <div className="flex gap-1 text-[11px] flex-shrink-0">
                               <span className="bg-orange-50 text-orange-600 px-1.5 py-0.5 rounded font-bold">{food.cal} kcal</span>
                               <span className="bg-emerald-50 text-emerald-600 px-1.5 py-0.5 rounded font-bold">P{food.p}</span>
                             </div>
@@ -1851,7 +1865,7 @@ const MealCard = ({ meal, status, realQty, isCollapsed, onToggleCollapse, onTogg
                   <div className="flex items-center gap-2 bg-white rounded-lg p-2.5 border border-slate-200">
                     <div className="flex-1 min-w-0">
                       <div className="text-sm font-bold text-slate-800">{addPanel.selected.name}</div>
-                      <div className="text-[10px] text-slate-500 mt-0.5">
+                      <div className="text-[11px] text-slate-500 mt-0.5">
                         {Math.round(addPanel.selected.cal * addPanel.grams / 100)} kcal · P{Math.round(addPanel.selected.p * addPanel.grams / 10)/10}g · G{Math.round(addPanel.selected.g * addPanel.grams / 10)/10}g · L{Math.round(addPanel.selected.l * addPanel.grams / 10)/10}g
                       </div>
                     </div>
@@ -2605,8 +2619,30 @@ const BottomNav = ({ active, onChange }) => {
   );
 };
 
+// État d'un repas du jour (pour le Plan) : fait, pas pris, en cours ou à faire.
+function mealProgress(liveMeal, status, realQty, baseMeal) {
+  const items = liveMeal?.items || [];
+  const targetCal = (baseMeal?.items || []).filter(item => !item.aiAdded && !item.suppl).reduce((sum, item) => sum + (Number(item.cal) || 0), 0);
+  let eatenCal = 0;
+  let done = 0;
+  let skipped = 0;
+  for (const item of items) {
+    const key = `${liveMeal.id}-${item.id}`;
+    if (status[key] === 'done') {
+      done += 1;
+      const planned = parseGrams(item.qty);
+      const real = realQty?.[key];
+      const ratio = real !== undefined && planned > 0 ? real / planned : 1;
+      eatenCal += (Number(item.cal) || 0) * ratio;
+    } else if (status[key] === 'skip') skipped += 1;
+  }
+  const handled = done + skipped;
+  const state = items.length && handled === items.length ? (done > 0 ? 'done' : 'skip') : handled > 0 ? 'partial' : 'todo';
+  return { state, eatenCal, targetCal };
+}
+
 // ===== PLAN ALIMENTAIRE VIEW =====
-const PlanAlimView = ({ currentProfile, currentModeId, preferences, onUseRecipe, questionnaire }) => {
+const PlanAlimView = ({ currentProfile, currentModeId, preferences, onUseRecipe, questionnaire, livePlan = [], liveStatus = {}, liveRealQty = {}, consumed, target, remaining, onMealState }) => {
   const modes = MODES_BY_PROFILE[currentProfile] || [];
   const [selMode, setSelMode] = useState(currentModeId && modes.some(m => m.id === currentModeId) ? currentModeId : (modes[0]?.id || ''));
   const accentGradient = BASE_PROFILE[currentProfile]?.accentGradient || 'from-violet-500 to-indigo-500';
@@ -2633,10 +2669,10 @@ const PlanAlimView = ({ currentProfile, currentModeId, preferences, onUseRecipe,
           ))}
         </div>
       )}
-      <MacroSummary values={totals} />
+      {canUse && consumed ? <DaySummaryBar consumed={consumed} target={target} remaining={remaining} /> : <MacroSummary values={totals} />}
       {plan.length === 0
         ? <p className="rounded-2xl bg-white p-6 text-center text-sm text-slate-500">Aucun plan pour ce mode.</p>
-        : plan.map(meal => <PlanMealCard key={`${selMode}-${meal.id}`} meal={meal} preferences={preferences} dateKey={dayKey} avoid={avoidLists[meal.id]} onUseRecipe={canUse ? onUseRecipe : null} />)}
+        : plan.map(meal => <PlanMealCard key={`${selMode}-${meal.id}`} meal={meal} preferences={preferences} dateKey={dayKey} avoid={avoidLists[meal.id]} onUseRecipe={canUse ? onUseRecipe : null} progress={canUse ? mealProgress(livePlan.find(row => row.id === meal.id), liveStatus, liveRealQty, meal) : null} onMealState={canUse && onMealState ? state => onMealState(meal.id, state) : null} />)}
       <SupplementsCard questionnaire={questionnaire} />
       <p className="px-2 text-center text-[11px] text-stone-400">Légumes, herbes et épices à volonté. Quantités : viandes et poissons crus, féculents cuits.</p>
     </div>
@@ -2682,7 +2718,7 @@ const SuiviView = ({ profileId, suiviData, onUpdateSuivi, adherence, adherenceLo
       <div className="flex gap-1.5 overflow-x-auto pb-1">
         {MONTHS.map((m,i) => {
           const hasData = Object.keys(pData).some(k=>k.startsWith(`${viewYear}-${String(i+1).padStart(2,'0')}`));
-          return <button key={m} onClick={()=>setViewMonth(i)} className={`flex-shrink-0 w-10 h-8 rounded-lg text-[11px] font-bold transition-all ${i===viewMonth?'bg-violet-500 text-white shadow-sm':hasData?'bg-amber-100 text-amber-700':'bg-slate-100 text-slate-400'}`}>{m}</button>;
+          return <button key={m} onClick={()=>setViewMonth(i)} className={`flex-shrink-0 w-12 h-11 rounded-xl text-xs font-bold transition-all ${i===viewMonth?'bg-violet-500 text-white shadow-sm':hasData?'bg-amber-100 text-amber-700':'bg-slate-100 text-slate-400'}`}>{m}</button>;
         })}
       </div>
       <div className="grid grid-cols-5 gap-1.5">
@@ -2972,7 +3008,7 @@ const ModeSwitcher = ({ currentProfile, currentMode, onSelect }) => {
             key={m.id}
             onClick={() => onSelect(m.id)}
             title={m.desc}
-            className={`flex-1 min-w-0 flex items-center justify-center gap-0.5 sm:gap-1 ${isDense ? 'py-2 px-0.5 sm:px-1' : 'py-2.5 px-2'} rounded-xl font-semibold ${isDense ? 'text-[10px] sm:text-sm' : 'text-xs sm:text-sm'} transition-all whitespace-nowrap ${
+            className={`min-h-11 flex-1 min-w-0 flex items-center justify-center gap-0.5 sm:gap-1 ${isDense ? 'py-2 px-0.5 sm:px-1' : 'py-2.5 px-2'} rounded-xl font-semibold ${isDense ? 'text-[10px] sm:text-sm' : 'text-xs sm:text-sm'} transition-all whitespace-nowrap ${
               isActive
                 ? 'bg-stone-900 text-white shadow-sm'
                 : 'text-stone-500 active:bg-stone-100'
@@ -3669,6 +3705,23 @@ export default function App({ session, accountProfileId, nutritionProfile, acces
     });
   };
 
+  // Plan : marquer un repas « fait », « pas pris » ou revenir à « à faire ».
+  // « Fait » ne touche pas aux aliments déjà marqués (ex. remplacés par une recette).
+  const setMealState = (mealId, state) => {
+    updateUserData(currentUserId, (prev) => {
+      const meal = prev.plan.find(m => m.id === mealId);
+      if (!meal) return prev;
+      const nextStatus = { ...prev.status };
+      meal.items.forEach(item => {
+        const key = `${mealId}-${item.id}`;
+        if (state === 'done' && !nextStatus[key]) nextStatus[key] = 'done';
+        if (state === 'skip' && nextStatus[key] !== 'done') nextStatus[key] = 'skip';
+        if (state === 'reset') delete nextStatus[key];
+      });
+      return { status: nextStatus, changesSinceAnalysis: prev.changesSinceAnalysis + 1 };
+    });
+  };
+
   async function resetAllUsers(silent = false) {
     if (!silent && !confirm(`Réinitialiser la journée de ${BASE_PROFILE[accountProfileId].name} dans tous ses modes ?`)) return;
     const fresh = {};
@@ -3705,6 +3758,11 @@ export default function App({ session, accountProfileId, nutritionProfile, acces
       await storage.set(`status-${currentUserId}`, JSON.stringify({}));
       await storage.set(`insight-${currentUserId}`, JSON.stringify(null));
     } catch {}
+  };
+
+  // Repas terminé : replié automatiquement, sauf si le client l'a rouvert.
+  const setCollapsedState = (mealId, value) => {
+    updateUserData(currentUserId, (prev) => ({ collapsed: { ...prev.collapsed, [mealId]: value } }));
   };
 
   const toggleCollapse = (mealId) => {
@@ -4547,7 +4605,13 @@ RÈGLES
         {/* Header */}
         <div className="flex items-center justify-between mb-3 px-1">
           <div>
-            <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-stone-500">{currentTime.toLocaleDateString('fr-FR', { weekday: 'long' })} {dateLabel} · {timeLabel}</p>
+            <p className="flex flex-wrap items-center gap-x-2 text-[11px] font-bold uppercase tracking-[0.16em] text-stone-500">
+              <span>{currentTime.toLocaleDateString('fr-FR', { weekday: 'long' })} {dateLabel} · {timeLabel}</span>
+              <span className={`inline-flex items-center gap-1 normal-case tracking-normal font-semibold ${syncState === 'synced' ? 'text-emerald-700' : syncState === 'offline' ? 'text-amber-700' : 'text-stone-400'}`}>
+                <span className={`h-1.5 w-1.5 rounded-full ${syncState === 'synced' ? 'bg-emerald-500' : syncState === 'offline' ? 'bg-amber-500' : 'bg-stone-300'}`} />
+                {syncState === 'synced' ? 'Sauvegardé' : syncState === 'offline' ? 'Hors ligne' : syncState === 'saving' ? 'Sauvegarde…' : syncState === 'preview' ? 'Aperçu local' : 'Synchronisation…'}
+              </span>
+            </p>
             <h1 className="mt-0.5 font-display text-[26px] font-semibold leading-tight text-stone-900">Ton journal</h1>
           </div>
           <div className="flex items-center gap-1">
@@ -4561,20 +4625,13 @@ RÈGLES
               <LogOut size={14} />
               {signingOut ? '…' : previewMode ? 'Retour' : 'Déconnexion'}
             </button>
-            <button onClick={resetCurrentUser} className="text-slate-400 hover:text-slate-600 p-2 rounded-lg hover:bg-slate-100" title={`Réinitialiser ${user.name} · ${user.modeLabel}`}>
+            <button onClick={resetCurrentUser} aria-label="Réinitialiser la journée" className="flex h-11 w-11 items-center justify-center rounded-xl text-stone-400 active:bg-stone-100" title={`Réinitialiser ${user.name} · ${user.modeLabel}`}>
               <RotateCcw size={16} />
             </button>
           </div>
         </div>
 
         {/* Profile + Mode Switchers */}
-        <div className="mb-2 flex items-center justify-between rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs text-stone-500 shadow-sm">
-          <span>Compte de <strong className="text-stone-800">{BASE_PROFILE[accountProfileId].name}</strong></span>
-          <span className={`inline-flex items-center gap-1.5 ${syncState === 'synced' ? 'text-emerald-700' : syncState === 'offline' ? 'text-amber-700' : 'text-stone-500'}`}>
-            <span className={`h-1.5 w-1.5 rounded-full ${syncState === 'synced' ? 'bg-emerald-500' : syncState === 'offline' ? 'bg-amber-500' : 'bg-stone-300'}`} />
-            {syncState === 'synced' ? 'Sauvegardé' : syncState === 'offline' ? 'Hors ligne' : syncState === 'saving' ? 'Sauvegarde…' : syncState === 'preview' ? 'Aperçu local' : 'Synchronisation…'}
-          </span>
-        </div>
         <ModeSwitcher currentProfile={currentProfile} currentMode={currentMode} onSelect={handleModeSwitch} />
 
         {pendingModeId && (
@@ -4625,7 +4682,7 @@ RÈGLES
                 <p className="mt-1 text-xs leading-relaxed text-stone-600">Aujourd’hui {weighInAction.dayLabel}, ajoute ton poids du matin à jeun. La carte disparaîtra dès l’enregistrement.</p>
                 <span className="mt-2 inline-flex min-h-10 items-center rounded-xl bg-stone-900 px-3 text-xs font-bold text-white">Ajouter mon poids</span>
               </div>
-              <span className="shrink-0 rounded-full bg-stone-100 px-3 py-1.5 text-[10px] font-bold text-stone-700">Semaine {weighInAction.phase.week}</span>
+              <span className="shrink-0 rounded-full bg-stone-100 px-3 py-1.5 text-[11px] font-bold text-stone-700">Semaine {weighInAction.phase.week}</span>
             </div>
           </button>
         )}
@@ -4633,183 +4690,10 @@ RÈGLES
           <div className="mb-4 rounded-2xl border border-amber-200 bg-amber-50 p-3 text-xs leading-relaxed text-amber-900"><strong>Information santé :</strong> {healthAdvisory}</div>
         )}
 
-        {/* DASHBOARD */}
-        <div className="bg-white rounded-3xl shadow-sm border border-stone-200 p-4 sm:p-6 mb-4">
-          <div className="mb-5">
-            <h2 className="font-display text-xl font-semibold text-stone-900">
-              Ta journée <span className="font-sans text-sm font-medium text-stone-500">· {user.modeLabel} · {dateLabel}</span>
-            </h2>
-            <p className="text-xs text-stone-500 mt-0.5">{subtitle}</p>
-          </div>
+        {/* RÉSUMÉ DU JOUR (compact) puis REPAS : l'action principale dès le 1er écran */}
+        <DaySummaryBar consumed={consumed} target={target} remaining={remaining} />
+        <div className="mb-4">
 
-          <div className="text-[10px] font-bold uppercase tracking-[0.16em] text-stone-400 mb-4">
-            Macros consommées à {timeLabel}
-          </div>
-
-          <div className="grid grid-cols-4 gap-1 sm:gap-3 mb-5">
-            <BigRing label="CALS" current={consumed.cal} target={target.cal} color={RING_COLORS.cal} />
-            <BigRing label="PROT" current={consumed.p} target={target.p} color={RING_COLORS.p} unit="g" />
-            <BigRing label="GLUC" current={consumed.g} target={target.g} color={RING_COLORS.g} unit="g" />
-            <BigRing label="LIP"  current={consumed.l} target={target.l} color={RING_COLORS.l} unit="g" />
-          </div>
-
-          <div className="grid grid-cols-4 gap-1 sm:gap-3 mb-5 pb-5 border-b border-stone-100">
-            <RemainingDisplay value={remaining.cal} unit="kcal" label="restantes" color="text-blue-600" />
-            <RemainingDisplay value={remaining.p} unit="g P" label="à rattraper" color={remaining.p > target.p * 0.3 ? "text-red-600" : "text-emerald-600"} />
-            <RemainingDisplay value={remaining.g} unit="g G" label="restants" color="text-amber-600" />
-            <RemainingDisplay value={remaining.l} unit="g L" label="restants" color="text-pink-600" />
-          </div>
-
-          {modeCarryover && (
-            <div className="mb-4 rounded-2xl border border-violet-200 bg-violet-50 p-3.5">
-              <div className="flex items-start gap-2.5">
-                <Repeat size={17} className="mt-0.5 shrink-0 text-violet-600" />
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-bold text-violet-900">
-                    Journée adaptée depuis le mode {modeCarryover.fromModeLabel || modeCarryover.fromModeId}
-                  </p>
-                  <p className="mt-1 text-xs leading-relaxed text-violet-700">
-                    {Math.round(modeCarryover.totalCal ?? modeCarryover.cal ?? 0)} kcal déjà consommées conservées. Les valeurs restantes ci-dessus sont recalculées gratuitement selon le mode {user.modeLabel}.
-                  </p>
-                  {modeCarryover.matchedItems > 0 && (
-                    <p className="mt-1.5 text-xs font-semibold text-emerald-700">
-                      ✓ {modeCarryover.matchedItems} aliment{modeCarryover.matchedItems > 1 ? 's' : ''} identique{modeCarryover.matchedItems > 1 ? 's' : ''} automatiquement coché{modeCarryover.matchedItems > 1 ? 's' : ''} dans le nouveau plan.
-                    </p>
-                  )}
-                  <button
-                    type="button"
-                    onClick={optimizeRemainingAfterModeSwitch}
-                    disabled={!canAnalyze}
-                    className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-violet-600 px-3 py-2.5 text-xs font-bold text-white shadow-sm transition active:scale-[0.99] active:bg-violet-700 disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    {insightLoading ? <Loader2 size={15} className="animate-spin" /> : <Sparkles size={15} />}
-                    Optimiser les repas restants avec l’IA
-                  </button>
-                  <p className="mt-1.5 text-center text-[10px] text-violet-500">Facultatif · un seul appel IA compact</p>
-                </div>
-              </div>
-            </div>
-          )}
-
-          <div className="mb-4">
-            <button
-              onClick={() => generateInsight()}
-              disabled={!canAnalyze}
-              className={`w-full font-bold text-sm py-3 px-4 rounded-xl flex items-center justify-center gap-2 transition-all ${
-                canAnalyze
-                  ? 'bg-stone-900 text-white shadow-sm active:bg-stone-800'
-                  : 'bg-stone-200 text-stone-400 cursor-not-allowed'
-              }`}
-            >
-              {insightLoading ? (
-                <><Loader2 size={16} className="animate-spin" /> Analyse en cours...</>
-              ) : isRateLimited ? (
-                <><Loader2 size={16} /> Attends {rateLimitWait}s</>
-              ) : (
-                <>
-                  <Brain size={16} />
-                  {insight ? (stateChanged ? `Actualiser (${changesSinceAnalysis} changement${changesSinceAnalysis > 1 ? 's' : ''})` : 'Analyse à jour') : `Analyser la journée de ${user.name}`}
-                </>
-              )}
-            </button>
-          </div>
-
-          {insightError && (
-            <div className="bg-red-50 border border-red-200 rounded-lg px-3 py-2 mb-3 flex items-start gap-2">
-              <AlertCircle size={14} className="text-red-600 mt-0.5 flex-shrink-0" />
-              <div className="text-xs flex-1 min-w-0">
-                <span className="font-semibold text-red-700 break-words">{insightError}</span>
-                {lastAiRequestRef.current && !insightLoading && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const failedRequest = lastAiRequestRef.current;
-                      setInsightError(null);
-                      generateInsight(failedRequest.userQuestion, failedRequest.options);
-                    }}
-                    className="mt-2 block min-h-9 rounded-lg bg-red-600 px-3 font-bold text-white active:bg-red-700"
-                  >
-                    Réessayer l’analyse
-                  </button>
-                )}
-              </div>
-              <button onClick={() => setInsightError(null)} className="text-red-400 hover:text-red-600 flex-shrink-0">
-                <X size={14} />
-              </button>
-            </div>
-          )}
-
-          <div className="flex border-b border-slate-200 mb-4">
-            <TabBtn active={tab === 'bilan'} onClick={() => setTab('bilan')} badge={observationsCount}>Bilan</TabBtn>
-            <TabBtn active={tab === 'journal'} onClick={() => setTab('journal')}>Journal</TabBtn>
-            <TabBtn active={tab === 'plan'} onClick={() => setTab('plan')} badge={pendingActions}>Adaptations</TabBtn>
-          </div>
-
-          <div className="min-h-[140px]">
-            {tab === 'bilan' && (() => {
-              if (insightLoading && !insight) {
-                return <div className="space-y-2">{[1,2,3].map(i => <div key={i} className="bg-slate-100 rounded-xl h-14 animate-pulse" />)}</div>;
-              }
-              if (!insight) {
-                return (
-                  <div className="text-center py-8">
-                    <div className="text-4xl mb-2">{user.avatar}</div>
-                    <p className="text-sm text-slate-600 font-medium">Aucune analyse pour {user.name}</p>
-                    <p className="text-xs text-slate-400 mt-1">Coche tes repas, puis clique sur "Analyser"</p>
-                  </div>
-                );
-              }
-              const isAlternativeRequest = insight.question?.startsWith('Je refuse ta proposition de');
-              return (
-                <div className="space-y-3">
-                  {isAlternativeRequest ? (
-                    <div className="bg-violet-100 border-l-4 border-violet-500 rounded-xl px-3 py-2.5">
-                      <div className="flex items-center gap-1.5 font-bold text-violet-800 text-sm">
-                        <RotateCcw size={14} className="flex-shrink-0" />
-                        Alternative à ta demande
-                      </div>
-                      <div className="text-xs text-violet-700 mt-1 italic leading-relaxed">{insight.question}</div>
-                      <div className="text-[10px] text-violet-600 mt-1.5 italic">→ Va dans l'onglet <span className="font-bold">Adaptations</span> pour voir la nouvelle proposition</div>
-                    </div>
-                  ) : insight.question && (
-                    <div className="bg-violet-50 border border-violet-100 rounded-xl px-3 py-2 flex items-start gap-2">
-                      <MessageCircle size={13} className="text-violet-500 mt-0.5 flex-shrink-0" />
-                      <div className="text-xs text-violet-800 italic">"{insight.question}"</div>
-                    </div>
-                  )}
-                  {insight.autoApplied && (
-                    <div className="bg-emerald-50 border-l-4 border-emerald-500 rounded-xl px-3 py-2.5">
-                      <div className="flex items-center gap-1.5 font-bold text-emerald-800 text-sm">
-                        <CheckCircle2 size={15} className="flex-shrink-0" />
-                        {insight.autoApplied.count} action{insight.autoApplied.count > 1 ? 's' : ''} appliquée{insight.autoApplied.count > 1 ? 's' : ''} automatiquement
-                      </div>
-                      <div className="text-xs text-emerald-700 mt-1 flex flex-wrap gap-x-3 gap-y-0.5 font-mono">
-                        <span>{insight.autoApplied.impact.cal >= 0 ? '+' : ''}{insight.autoApplied.impact.cal.toFixed(0)} kcal</span>
-                        <span>{insight.autoApplied.impact.p >= 0 ? '+' : ''}{insight.autoApplied.impact.p.toFixed(1)} g P</span>
-                        <span>{insight.autoApplied.impact.g >= 0 ? '+' : ''}{insight.autoApplied.impact.g.toFixed(1)} g G</span>
-                        <span>{insight.autoApplied.impact.l >= 0 ? '+' : ''}{insight.autoApplied.impact.l.toFixed(1)} g L</span>
-                      </div>
-                      <div className="text-[10px] text-emerald-600 mt-1 italic">Bulles macros mises à jour ✓</div>
-                    </div>
-                  )}
-                  {insight.headline && (
-                    <div>
-                      <h3 className="font-bold text-slate-800 text-base leading-tight">{insight.headline}</h3>
-                      {insight.summary && <p className="text-sm text-slate-600 leading-relaxed mt-1">{insight.summary}</p>}
-                    </div>
-                  )}
-                  {insight.observations?.length > 0 ? (
-                    <div className="space-y-2">
-                      {insight.observations.map((o, i) => <ObservationCard key={i} severity={o.severity} title={o.title} description={o.description} />)}
-                    </div>
-                  ) : (
-                    <div className="text-center py-4 text-sm text-slate-400">Aucune observation</div>
-                  )}
-                </div>
-              );
-            })()}
-
-            {tab === 'journal' && (
               <div className="space-y-2">
                 {plan.map(meal => (
                   <React.Fragment key={meal.id}>
@@ -4817,8 +4701,8 @@ RÈGLES
                     meal={meal}
                     status={status}
                     realQty={realQty}
-                    isCollapsed={!!collapsed[meal.id]}
-                    onToggleCollapse={toggleCollapse}
+                    isCollapsed={collapsed[meal.id] ?? (meal.items.length > 0 && meal.items.every(item => status[`${meal.id}-${item.id}`]))}
+                    onToggleCollapse={mealId => setCollapsedState(mealId, !(collapsed[mealId] ?? (meal.items.length > 0 && meal.items.every(item => status[`${meal.id}-${item.id}`]))))}
                     onToggleItem={toggleItem}
                     onValidateMeal={validateMeal}
                     onSwapProtein={swapProtein}
@@ -4919,7 +4803,164 @@ RÈGLES
 })()}
               </div>
     
-            )}
+            
+        </div>
+
+        {/* DASHBOARD */}
+        <div className="bg-white rounded-3xl shadow-sm border border-stone-200 p-4 sm:p-6 mb-4">
+          <div className="mb-5">
+            <h2 className="font-display text-xl font-semibold text-stone-900">
+              Analyse de ta journée <span className="font-sans text-sm font-medium text-stone-500">· {user.modeLabel}</span>
+            </h2>
+            <p className="text-xs text-stone-500 mt-0.5">{subtitle}</p>
+          </div>
+
+          {modeCarryover && (
+            <div className="mb-4 rounded-2xl border border-violet-200 bg-violet-50 p-3.5">
+              <div className="flex items-start gap-2.5">
+                <Repeat size={17} className="mt-0.5 shrink-0 text-violet-600" />
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-bold text-violet-900">
+                    Journée adaptée depuis le mode {modeCarryover.fromModeLabel || modeCarryover.fromModeId}
+                  </p>
+                  <p className="mt-1 text-xs leading-relaxed text-violet-700">
+                    {Math.round(modeCarryover.totalCal ?? modeCarryover.cal ?? 0)} kcal déjà consommées conservées. Les valeurs restantes ci-dessus sont recalculées gratuitement selon le mode {user.modeLabel}.
+                  </p>
+                  {modeCarryover.matchedItems > 0 && (
+                    <p className="mt-1.5 text-xs font-semibold text-emerald-700">
+                      ✓ {modeCarryover.matchedItems} aliment{modeCarryover.matchedItems > 1 ? 's' : ''} identique{modeCarryover.matchedItems > 1 ? 's' : ''} automatiquement coché{modeCarryover.matchedItems > 1 ? 's' : ''} dans le nouveau plan.
+                    </p>
+                  )}
+                  <button
+                    type="button"
+                    onClick={optimizeRemainingAfterModeSwitch}
+                    disabled={!canAnalyze}
+                    className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-violet-600 px-3 py-2.5 text-xs font-bold text-white shadow-sm transition active:scale-[0.99] active:bg-violet-700 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {insightLoading ? <Loader2 size={15} className="animate-spin" /> : <Sparkles size={15} />}
+                    Optimiser les repas restants avec l’IA
+                  </button>
+                  <p className="mt-1.5 text-center text-[10px] text-violet-500">Facultatif · un seul appel IA compact</p>
+                </div>
+              </div>
+            </div>
+          )}
+
+          <div className="mb-4">
+            <button
+              onClick={() => generateInsight()}
+              disabled={!canAnalyze}
+              className={`w-full font-bold text-sm py-3 px-4 rounded-xl flex items-center justify-center gap-2 transition-all ${
+                canAnalyze
+                  ? 'bg-stone-900 text-white shadow-sm active:bg-stone-800'
+                  : 'bg-stone-200 text-stone-400 cursor-not-allowed'
+              }`}
+            >
+              {insightLoading ? (
+                <><Loader2 size={16} className="animate-spin" /> Analyse en cours...</>
+              ) : isRateLimited ? (
+                <><Loader2 size={16} /> Attends {rateLimitWait}s</>
+              ) : (
+                <>
+                  <Brain size={16} />
+                  {insight ? (stateChanged ? `Actualiser (${changesSinceAnalysis} changement${changesSinceAnalysis > 1 ? 's' : ''})` : 'Analyse à jour') : `Analyser la journée de ${user.name}`}
+                </>
+              )}
+            </button>
+          </div>
+
+          {insightError && (
+            <div className="bg-red-50 border border-red-200 rounded-lg px-3 py-2 mb-3 flex items-start gap-2">
+              <AlertCircle size={14} className="text-red-600 mt-0.5 flex-shrink-0" />
+              <div className="text-xs flex-1 min-w-0">
+                <span className="font-semibold text-red-700 break-words">{insightError}</span>
+                {lastAiRequestRef.current && !insightLoading && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const failedRequest = lastAiRequestRef.current;
+                      setInsightError(null);
+                      generateInsight(failedRequest.userQuestion, failedRequest.options);
+                    }}
+                    className="mt-2 block min-h-9 rounded-lg bg-red-600 px-3 font-bold text-white active:bg-red-700"
+                  >
+                    Réessayer l’analyse
+                  </button>
+                )}
+              </div>
+              <button onClick={() => setInsightError(null)} className="text-red-400 hover:text-red-600 flex-shrink-0">
+                <X size={14} />
+              </button>
+            </div>
+          )}
+
+          <div className="flex border-b border-slate-200 mb-4">
+            <TabBtn active={tab === 'bilan'} onClick={() => setTab('bilan')} badge={observationsCount}>Bilan IA</TabBtn>
+            <TabBtn active={tab === 'plan'} onClick={() => setTab('plan')} badge={pendingActions}>Adaptations</TabBtn>
+          </div>
+
+          <div className="min-h-[140px]">
+            {tab === 'bilan' && (() => {
+              if (insightLoading && !insight) {
+                return <div className="space-y-2">{[1,2,3].map(i => <div key={i} className="bg-slate-100 rounded-xl h-14 animate-pulse" />)}</div>;
+              }
+              if (!insight) {
+                return (
+                  <div className="text-center py-8">
+                    <p className="text-sm text-slate-600 font-medium">Aucune analyse pour {user.name}</p>
+                    <p className="text-xs text-slate-400 mt-1">Coche tes repas, puis clique sur "Analyser"</p>
+                  </div>
+                );
+              }
+              const isAlternativeRequest = insight.question?.startsWith('Je refuse ta proposition de');
+              return (
+                <div className="space-y-3">
+                  {isAlternativeRequest ? (
+                    <div className="bg-violet-100 border-l-4 border-violet-500 rounded-xl px-3 py-2.5">
+                      <div className="flex items-center gap-1.5 font-bold text-violet-800 text-sm">
+                        <RotateCcw size={14} className="flex-shrink-0" />
+                        Alternative à ta demande
+                      </div>
+                      <div className="text-xs text-violet-700 mt-1 italic leading-relaxed">{insight.question}</div>
+                      <div className="text-[10px] text-violet-600 mt-1.5 italic">→ Va dans l'onglet <span className="font-bold">Adaptations</span> pour voir la nouvelle proposition</div>
+                    </div>
+                  ) : insight.question && (
+                    <div className="bg-violet-50 border border-violet-100 rounded-xl px-3 py-2 flex items-start gap-2">
+                      <MessageCircle size={13} className="text-violet-500 mt-0.5 flex-shrink-0" />
+                      <div className="text-xs text-violet-800 italic">"{insight.question}"</div>
+                    </div>
+                  )}
+                  {insight.autoApplied && (
+                    <div className="bg-emerald-50 border-l-4 border-emerald-500 rounded-xl px-3 py-2.5">
+                      <div className="flex items-center gap-1.5 font-bold text-emerald-800 text-sm">
+                        <CheckCircle2 size={15} className="flex-shrink-0" />
+                        {insight.autoApplied.count} action{insight.autoApplied.count > 1 ? 's' : ''} appliquée{insight.autoApplied.count > 1 ? 's' : ''} automatiquement
+                      </div>
+                      <div className="text-xs text-emerald-700 mt-1 flex flex-wrap gap-x-3 gap-y-0.5 font-mono">
+                        <span>{insight.autoApplied.impact.cal >= 0 ? '+' : ''}{insight.autoApplied.impact.cal.toFixed(0)} kcal</span>
+                        <span>{insight.autoApplied.impact.p >= 0 ? '+' : ''}{insight.autoApplied.impact.p.toFixed(1)} g P</span>
+                        <span>{insight.autoApplied.impact.g >= 0 ? '+' : ''}{insight.autoApplied.impact.g.toFixed(1)} g G</span>
+                        <span>{insight.autoApplied.impact.l >= 0 ? '+' : ''}{insight.autoApplied.impact.l.toFixed(1)} g L</span>
+                      </div>
+                      <div className="text-[10px] text-emerald-600 mt-1 italic">Bulles macros mises à jour ✓</div>
+                    </div>
+                  )}
+                  {insight.headline && (
+                    <div>
+                      <h3 className="font-bold text-slate-800 text-base leading-tight">{insight.headline}</h3>
+                      {insight.summary && <p className="text-sm text-slate-600 leading-relaxed mt-1">{insight.summary}</p>}
+                    </div>
+                  )}
+                  {insight.observations?.length > 0 ? (
+                    <div className="space-y-2">
+                      {insight.observations.map((o, i) => <ObservationCard key={i} severity={o.severity} title={o.title} description={o.description} />)}
+                    </div>
+                  ) : (
+                    <div className="text-center py-4 text-sm text-slate-400">Aucune observation</div>
+                  )}
+                </div>
+              );
+            })()}
 
             {tab === 'plan' && (
               <div className="space-y-4">
@@ -5041,7 +5082,7 @@ RÈGLES
       {/* Additional sections : même largeur que le Journal (lisible sur grand écran) */}
       <div className="mx-auto max-w-3xl">
       {activeSection === 'plan' && (
-        <div className="pt-2"><PlanAlimView currentProfile={currentProfile} currentModeId={currentMode} preferences={recipePreferences} onUseRecipe={applyRecipeToMeal} questionnaire={questionnaire} /></div>
+        <div className="pt-2"><PlanAlimView currentProfile={currentProfile} currentModeId={currentMode} preferences={recipePreferences} onUseRecipe={applyRecipeToMeal} questionnaire={questionnaire} livePlan={plan} liveStatus={status} liveRealQty={realQty} consumed={consumed} target={target} remaining={remaining} onMealState={setMealState} /></div>
       )}
       {activeSection === 'recettes' && (
         <RecipeCalculator plan={plan} basePlan={basePlan} status={status} consumed={consumed} dayTarget={target} preferences={recipePreferences} onUseRecipe={applyRecipeToMeal} />
