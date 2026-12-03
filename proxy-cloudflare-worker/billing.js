@@ -7,7 +7,7 @@ export class BillingError extends Error {
 
 function serviceHeaders(env) {
   const key = env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!key) throw new BillingError('SUPABASE_SERVICE_ROLE_KEY manquante');
+  if (!key) { console.error('[billing] SUPABASE_SERVICE_ROLE_KEY manquante'); throw new BillingError('SUPABASE_SERVICE_ROLE_KEY manquante'); }
   const headers = { 'Content-Type': 'application/json', apikey: key };
   // Ancienne clé « service_role » au format JWT : elle doit aussi aller dans Authorization.
   if (key.startsWith('eyJ')) headers.Authorization = `Bearer ${key}`;
@@ -21,10 +21,17 @@ export async function rpc(env, supabaseUrl, name, args) {
       method: 'POST', headers: serviceHeaders(env), body: JSON.stringify(args),
     });
   } catch {
+    console.error('[billing] Supabase injoignable');
     throw new BillingError('Supabase injoignable');
   }
   const body = await response.json().catch(() => null);
-  if (!response.ok) throw new BillingError(body?.message || `RPC ${name} ${response.status}`);
+  if (!response.ok) {
+    // Journal serveur (visible avec « wrangler tail ») : jamais de clé ni de donnée utilisateur.
+    const key = env.SUPABASE_SERVICE_ROLE_KEY || '';
+    const kind = key.startsWith('sb_secret_') ? 'secrète' : key.startsWith('sb_publishable_') ? 'PUBLIABLE (mauvaise clé)' : key.startsWith('eyJ') ? 'ancienne JWT' : 'inconnue';
+    console.error(`[billing] RPC ${name} → ${response.status} ${body?.code || ''} ${String(body?.message || '').slice(0, 200)} · type de clé : ${kind}`);
+    throw new BillingError(body?.message || `RPC ${name} ${response.status}`);
+  }
   return body;
 }
 
