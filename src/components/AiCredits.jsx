@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { CheckCircle2, Coins, HeartHandshake, Loader2, ShieldCheck, Sparkles, X } from 'lucide-react';
 import { supabase } from '../lib/supabaseClient';
-import { creditsApiBase, formatChf, formatCreditCost } from '../lib/aiCredits';
+import { creditsApiBase, currencyLabel, formatCreditCost, formatMoney } from '../lib/aiCredits';
 
 const RETURN_PATH = (import.meta.env?.BASE_URL || '/').replace(/\/?$/, '/');
 
@@ -90,7 +90,7 @@ export function useAiCredits(enabled = true) {
 // Petit bandeau sous le bouton d'analyse.
 export function CreditsBadge({ status, onOpen }) {
   if (!status) return null;
-  const dailyCost = formatCreditCost(status.costs?.daily_analysis ?? 1, status.creditValueChf);
+  const dailyCost = formatCreditCost(status.costs?.daily_analysis ?? 1, status.creditValue);
   let label;
   if (status.unlimited) label = 'IA illimitée (compte coach)';
   else if (status.freePool?.active) label = 'IA offerte pendant le lancement';
@@ -134,7 +134,9 @@ export function CreditsModal({ open, status, reason, onClose }) {
   if (!open || typeof document === 'undefined') return null;
 
   const costs = status?.costs || { daily_analysis: 1, meal_replacement: 4 };
-  const value = status?.creditValueChf;
+  const value = status?.creditValue;
+  const cur = status?.currency || 'cad';
+  const money = amount => formatMoney(amount, cur);
   const pool = status?.freePool;
 
   const buy = async (pack) => {
@@ -169,7 +171,7 @@ export function CreditsModal({ open, status, reason, onClose }) {
         <section className="ck-glow mt-4 rounded-2xl border border-emerald-200 bg-emerald-50 p-4">
           <p className="flex items-center gap-2 font-bold text-emerald-900"><HeartHandshake size={18} /> Non, je ne gagne rien sur tes crédits</p>
           <p className="mt-2 text-sm leading-relaxed text-emerald-900">L’IA a un coût réel. Tu paies uniquement ce que tu utilises, au prix coûtant, sans aucun bénéfice pour l’app.</p>
-          <p className="mt-2 text-xs leading-relaxed text-emerald-800">Chaque franc payé part directement chez OpenAI (le fournisseur de l’IA) et chez Stripe (les frais de paiement). Il reste <strong>0 CHF</strong> pour moi : je ne prends aucune marge.</p>
+          <p className="mt-2 text-xs leading-relaxed text-emerald-800">Chaque dollar payé part directement chez OpenAI (le fournisseur de l’IA) et chez Stripe (les frais de paiement). Il reste <strong>0 {currencyLabel(cur)}</strong> pour moi : je ne prends aucune marge.</p>
         </section>
 
         <section className="mt-3 rounded-2xl border border-stone-200 p-4">
@@ -201,15 +203,15 @@ export function CreditsModal({ open, status, reason, onClose }) {
               <button key={pack.id} type="button" disabled={busyPack !== null} onClick={() => buy(pack)} className="flex min-h-14 w-full items-center justify-between gap-3 rounded-2xl border border-stone-200 bg-white px-4 py-3 text-left active:scale-[0.99] disabled:opacity-60">
                 <span>
                   <span className="block font-bold text-stone-900">{pack.credits} crédits</span>
-                  <span className="block text-[11px] text-stone-500">{formatChf(pack.openaiChf)} pour OpenAI + {formatChf(pack.stripeFeesChf)} de frais Stripe + 0 CHF pour l’app</span>
+                  <span className="block text-[11px] text-stone-500">{money(pack.openai)} pour OpenAI + {money(pack.stripeFees)} de frais Stripe + 0 {currencyLabel(cur)} pour l’app</span>
                 </span>
                 <span className="flex shrink-0 items-center gap-1.5 rounded-xl bg-violet-600 px-3 py-2 text-sm font-black text-white">
-                  {busyPack === pack.id && <Loader2 size={14} className="animate-spin" />}{formatChf(pack.priceChf)}
+                  {busyPack === pack.id && <Loader2 size={14} className="animate-spin" />}{money(pack.price)}
                 </span>
               </button>
             ))}
             <p className="text-center text-[11px] text-stone-500">Carte, Apple Pay ou Google Pay · paiement sécurisé par Stripe</p>
-            <p className="text-[11px] leading-relaxed text-stone-500">Pourquoi pas un pack à 1 CHF ? Stripe prend 0,30 CHF fixe par paiement : sur un petit montant, ces frais mangeraient une grosse part de ce que tu paies. À partir de {formatChf(status.packs[0].priceChf)}, ils restent raisonnables.</p>
+            <p className="text-[11px] leading-relaxed text-stone-500">Pourquoi pas un pack à 1 {currencyLabel(cur)} ? Stripe prend 0,30 {currencyLabel(cur)} fixe par paiement : sur un petit montant, ces frais mangeraient une grosse part de ce que tu paies. À partir de {money(status.packs[0].price)}, ils restent raisonnables.</p>
             {status.testMode && <p className="rounded-xl bg-amber-50 px-3 py-2 text-[11px] font-semibold text-amber-800">Mode test : aucun vrai paiement. Carte de test : 4242 4242 4242 4242, date future, n’importe quel code.</p>}
           </div>
         )}

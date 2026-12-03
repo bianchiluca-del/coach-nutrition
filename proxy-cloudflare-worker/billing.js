@@ -80,7 +80,7 @@ export async function createCheckoutSession(env, { pack, userId, email, successU
   form.set('client_reference_id', userId);
   if (email) form.set('customer_email', email);
   form.set('line_items[0][quantity]', '1');
-  form.set('line_items[0][price_data][currency]', 'chf');
+  form.set('line_items[0][price_data][currency]', pack.currency);
   form.set('line_items[0][price_data][unit_amount]', String(pack.amountCents));
   form.set('line_items[0][price_data][product_data][name]', `${pack.credits} crédits IA — prix coûtant`);
   form.set('line_items[0][price_data][product_data][description]', 'Coût OpenAI + frais de paiement Stripe. Aucune marge.');

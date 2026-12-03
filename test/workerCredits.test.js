@@ -4,7 +4,7 @@ import { createHmac } from 'node:crypto';
 
 import worker from '../proxy-cloudflare-worker/worker.js';
 import { verifyStripeSignature } from '../proxy-cloudflare-worker/billing.js';
-import { buildPacks, worstCaseUsd, creditValueChf, packCredits, STRIPE_FIXED_FEE_CHF, STRIPE_PERCENT_FEE } from '../proxy-cloudflare-worker/pricing.js';
+import { buildPacks, worstCaseUsd, creditValue, packCredits, STRIPE_FIXED_FEE, STRIPE_PERCENT_FEE } from '../proxy-cloudflare-worker/pricing.js';
 import { buildInstructions, validateContext } from '../proxy-cloudflare-worker/prompt.js';
 import { BASE_ENV, ORIGIN, analysisRequest, installFakeBackend, validContext } from './helpers/fakeBackend.js';
 
@@ -218,7 +218,7 @@ const paidEvent = (id = 'evt_1', sessionId = 'cs_test_1') => {
   const pack = buildPacks()[0];
   return {
     id, type: 'checkout.session.completed',
-    data: { object: { id: sessionId, payment_status: 'paid', amount_total: pack.amountCents, currency: 'chf', client_reference_id: 'user-1', metadata: { user_id: 'user-1', pack_id: pack.id, credits: String(pack.credits) } } },
+    data: { object: { id: sessionId, payment_status: 'paid', amount_total: pack.amountCents, currency: 'cad', client_reference_id: 'user-1', metadata: { user_id: 'user-1', pack_id: pack.id, credits: String(pack.credits) } } },
   };
 };
 
@@ -279,7 +279,7 @@ test('le paiement est refusé avec une clé Stripe live (mode test uniquement)',
     const stripeCall = backend.calls.find(call => call.url.includes('api.stripe.com'));
     const form = new URLSearchParams(stripeCall.options.body);
     assert.equal(form.get('metadata[user_id]'), 'user-1');
-    assert.equal(form.get('line_items[0][price_data][currency]'), 'chf');
+    assert.equal(form.get('line_items[0][price_data][currency]'), 'cad');
     assert.match(form.get('success_url'), /^https:\/\/bianchiluca-del\.github\.io\/\?credits=success/);
   } finally {
     backend.restore();
@@ -301,11 +301,11 @@ test('1 crédit couvre exactement le pire cas d’une analyse, sans marge', () =
   assert.ok(Math.abs(worstCaseUsd(false) - 0.01264) < 0.00001);
   assert.ok(worstCaseUsd(true) <= 4 * worstCaseUsd(false), '4 crédits couvrent un remplacement');
   for (const pack of buildPacks()) {
-    const fees = pack.priceChf * STRIPE_PERCENT_FEE + STRIPE_FIXED_FEE_CHF;
-    const openaiValue = pack.credits * creditValueChf();
+    const fees = pack.price * STRIPE_PERCENT_FEE + STRIPE_FIXED_FEE;
+    const openaiValue = pack.credits * creditValue();
     // Prix payé = frais Stripe + coût OpenAI des crédits (écart < 1 crédit dû à l'arrondi vers le bas).
-    assert.ok(pack.priceChf - fees - openaiValue >= 0);
-    assert.ok(pack.priceChf - fees - openaiValue < creditValueChf());
+    assert.ok(pack.price - fees - openaiValue >= 0);
+    assert.ok(pack.price - fees - openaiValue < creditValue());
   }
   assert.equal(packCredits(0.30), 0);
 });

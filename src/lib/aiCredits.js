@@ -7,13 +7,15 @@ export function creditsApiBase(endpoint = import.meta.env?.VITE_API_ENDPOINT) {
 }
 
 // Coût en centimes lisible (« ≈ 1 ct »).
-export function formatCreditCost(credits, creditValueChf) {
-  const cents = credits * (Number(creditValueChf) || 0) * 100;
+export function formatCreditCost(credits, creditValue) {
+  const cents = credits * (Number(creditValue) || 0) * 100;
   if (!cents) return '';
   return cents < 1 ? '< 1 ct' : `≈ ${Math.round(cents)} ct`;
 }
 
-export const formatChf = value => `${Number(value).toFixed(2).replace('.', ',')} CHF`;
+const CURRENCY_LABEL = { cad: '$CA', chf: 'CHF', eur: '€', usd: '$US' };
+export const currencyLabel = currency => CURRENCY_LABEL[String(currency || 'cad').toLowerCase()] || String(currency).toUpperCase();
+export const formatMoney = (value, currency) => `${Number(value).toFixed(2).replace('.', ',')} ${currencyLabel(currency)}`;
 
 export function taskTypeForQuestion(question) {
   return Boolean(question && /remplac|alternative|adap|substitu|autre repas|changer.*repas/i.test(question))

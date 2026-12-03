@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 import { buildAiContext, creditErrorMessage, creditsApiBase, formatCreditCost, needsCreditsBeforeCall, taskTypeForQuestion } from '../src/lib/aiCredits.js';
 import { buildInstructions, validateContext } from '../proxy-cloudflare-worker/prompt.js';
-import { creditValueChf } from '../proxy-cloudflare-worker/pricing.js';
+import { creditValue } from '../proxy-cloudflare-worker/pricing.js';
 
 const macros = { cal: 2200.4, p: 150, g: 250, l: 70 };
 const bigPlan = Array.from({ length: 7 }, (_, m) => ({
@@ -36,8 +36,8 @@ test('en changement de mode, seuls les aliments à venir non supplémentés part
 
 test('helpers d’affichage des crédits', () => {
   assert.equal(creditsApiBase('https://w.dev/v1/messages'), 'https://w.dev/v1');
-  assert.equal(formatCreditCost(1, creditValueChf()), '≈ 1 ct');
-  assert.equal(formatCreditCost(4, creditValueChf()), '≈ 4 ct');
+  assert.equal(formatCreditCost(1, creditValue()), '≈ 2 ct');
+  assert.equal(formatCreditCost(4, creditValue()), '≈ 7 ct');
   assert.equal(taskTypeForQuestion('Propose une alternative au dîner'), 'meal_replacement');
   assert.equal(taskTypeForQuestion(null), 'daily_analysis');
   assert.match(creditErrorMessage('no_credits', { required: 4 }), /4 crédits/);

@@ -4,8 +4,8 @@
 //   STRIPE_SECRET_KEY (sk_test_… uniquement), STRIPE_WEBHOOK_SECRET.
 // Variables : AI_ENABLED (true/false), GLOBAL_DAILY_LIMIT (50), FREE_POOL_USD (5),
 //   FREE_CREDITS_ON_SIGNUP (0), COACH_UNLIMITED_EMAILS, CREDITS_DAILY_ANALYSIS (1),
-//   CREDITS_MEAL_REPLACEMENT (4), CREDITS_STRATEGIC_ADJUSTMENT (4), PACK_PRICES_CHF (3,5,10),
-//   USD_TO_CHF (0.816), ALLOWED_ORIGINS, OPENAI_DAILY_MODEL, OPENAI_COMPLEX_MODEL,
+//   CREDITS_MEAL_REPLACEMENT (4), CREDITS_STRATEGIC_ADJUSTMENT (4), CURRENCY (cad), PACK_PRICES (3,5,10),
+//   USD_TO_LOCAL (1.435), ALLOWED_ORIGINS, OPENAI_DAILY_MODEL, OPENAI_COMPLEX_MODEL,
 //   OPENAI_FALLBACK_MODEL.
 //
 // Routes : POST /v1/messages (analyse) · GET /v1/credits/status ·
@@ -14,7 +14,7 @@
 import { TASK_TYPES, buildInstructions, validateContext, validateUserMessage } from './prompt.js';
 import { createCheckoutSession, rpc, verifyStripeSignature } from './billing.js';
 import {
-  DEFAULT_USD_TO_CHF, MAX_OUTPUT_TOKENS, buildPacks, callCostUsd, creditValueChf, parsePackPrices, taskCredits,
+  DEFAULT_CURRENCY, DEFAULT_USD_TO_LOCAL, MAX_OUTPUT_TOKENS, buildPacks, callCostUsd, creditValue, parsePackPrices, taskCredits,
 } from './pricing.js';
 
 const DEFAULT_ORIGINS = [
@@ -145,7 +145,8 @@ const numOr = (value, fallback) => {
 };
 
 export function config(env) {
-  const usdToChf = numOr(env.USD_TO_CHF, DEFAULT_USD_TO_CHF) || DEFAULT_USD_TO_CHF;
+  const usdToLocal = numOr(env.USD_TO_LOCAL, DEFAULT_USD_TO_LOCAL) || DEFAULT_USD_TO_LOCAL;
+  const currency = /^[a-z]{3}$/.test(String(env.CURRENCY || '').trim().toLowerCase()) ? env.CURRENCY.trim().toLowerCase() : DEFAULT_CURRENCY;
   return {
     aiEnabled: !['false', '0', 'off', 'no'].includes(String(env.AI_ENABLED ?? 'true').trim().toLowerCase()),
     globalDailyLimit: intOr(env.GLOBAL_DAILY_LIMIT, 50),
@@ -157,8 +158,9 @@ export function config(env) {
       meal_replacement: taskCredits('meal_replacement', { meal_replacement: env.CREDITS_MEAL_REPLACEMENT }),
       strategic_adjustment: taskCredits('strategic_adjustment', { strategic_adjustment: env.CREDITS_STRATEGIC_ADJUSTMENT }),
     },
-    usdToChf,
-    packs: buildPacks(parsePackPrices(env.PACK_PRICES_CHF), usdToChf),
+    usdToLocal,
+    currency,
+    packs: buildPacks(parsePackPrices(env.PACK_PRICES), usdToLocal, currency),
   };
 }
 
@@ -439,7 +441,8 @@ async function handleStatus(request, env, origin, cfg) {
     unlimited: Boolean(status.unlimited),
     freePool: { active: spent < cfg.freePoolUsd, spentUsd: Math.round(spent * 100) / 100, limitUsd: cfg.freePoolUsd },
     costs: cfg.credits,
-    creditValueChf: Number(creditValueChf(cfg.usdToChf).toFixed(4)),
+    currency: cfg.currency,
+    creditValue: Number(creditValue(cfg.usdToLocal).toFixed(4)),
     packs: cfg.packs,
     paymentsEnabled: Boolean(env.STRIPE_SECRET_KEY && env.STRIPE_WEBHOOK_SECRET),
     testMode: !String(env.STRIPE_SECRET_KEY || '').startsWith('sk_live_'),
@@ -487,7 +490,7 @@ async function handleStripeWebhook(request, env, cfg) {
 
   const userId = session.metadata?.user_id || session.client_reference_id;
   const pack = cfg.packs.find(candidate => candidate.id === session.metadata?.pack_id);
-  if (!userId || !pack || session.amount_total !== pack.amountCents || String(session.currency).toLowerCase() !== 'chf') {
+  if (!userId || !pack || session.amount_total !== pack.amountCents || String(session.currency).toLowerCase() !== pack.currency) {
     return new Response('pack mismatch', { status: 200 });
   }
   try {
@@ -497,7 +500,7 @@ async function handleStripeWebhook(request, env, cfg) {
       p_user_id: userId,
       p_credits: pack.credits,
       p_amount_cents: session.amount_total,
-      p_currency: 'chf',
+      p_currency: pack.currency,
     });
   } catch {
     // 500 → Stripe renverra l'événement plus tard (l'idempotence évite tout doublon).
