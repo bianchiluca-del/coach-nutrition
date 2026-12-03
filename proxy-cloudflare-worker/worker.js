@@ -161,6 +161,9 @@ export function config(env) {
     usdToLocal,
     currency,
     packs: buildPacks(parsePackPrices(env.PACK_PRICES), usdToLocal, currency),
+    // Interrupteur des achats : fermé tant que PAYMENTS_ENABLED n'est pas « true ».
+    paymentsEnabled: String(env.PAYMENTS_ENABLED ?? '').trim().toLowerCase() === 'true'
+      && Boolean(env.STRIPE_SECRET_KEY && env.STRIPE_WEBHOOK_SECRET),
   };
 }
 
@@ -444,7 +447,7 @@ async function handleStatus(request, env, origin, cfg) {
     currency: cfg.currency,
     creditValue: Number(creditValue(cfg.usdToLocal).toFixed(4)),
     packs: cfg.packs,
-    paymentsEnabled: Boolean(env.STRIPE_SECRET_KEY && env.STRIPE_WEBHOOK_SECRET),
+    paymentsEnabled: cfg.paymentsEnabled,
     testMode: !String(env.STRIPE_SECRET_KEY || '').startsWith('sk_live_'),
   }, 200, origin);
 }
@@ -455,6 +458,7 @@ const safeReturnPath = value => (typeof value === 'string' && /^\/[A-Za-z0-9_\-.
 async function handleCheckout(request, env, origin, cfg) {
   const user = await authenticatedUser(request);
   if (!user) return json({ error: 'Unauthorized' }, 401, origin);
+  if (!cfg.paymentsEnabled) return json({ error: 'Payments closed', code: 'payments_unavailable' }, 503, origin);
   let body = {};
   try { body = JSON.parse(await request.text() || '{}'); } catch { /* corps vide */ }
   const pack = cfg.packs.find(candidate => candidate.id === body.packId);
@@ -480,6 +484,8 @@ async function handleStripeWebhook(request, env, cfg) {
   const raw = await request.text();
   const valid = await verifyStripeSignature(raw, request.headers.get('Stripe-Signature'), env.STRIPE_WEBHOOK_SECRET);
   if (!valid) return new Response('invalid signature', { status: 400 });
+  // Achats fermés : aucun crédit ajouté, même pour une page de paiement ouverte avant la fermeture.
+  if (!cfg.paymentsEnabled) return new Response('payments closed', { status: 200 });
   let event;
   try { event = JSON.parse(raw); } catch { return new Response('invalid payload', { status: 400 }); }
 

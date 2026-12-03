@@ -8,6 +8,7 @@ preview_urls = false
 # Les secrets se posent avec : npx wrangler secret put NOM
 [vars]
 AI_ENABLED = "true"                # "false" coupe l'IA instantanément
+PAYMENTS_ENABLED = "false"         # achats de crédits : "true" seulement quand Stripe est activé en mode réel
 GLOBAL_DAILY_LIMIT = "50"          # analyses max par jour, tous utilisateurs confondus
 FREE_POOL_USD = "5"                # enveloppe offerte avant que chacun paie
 FREE_CREDITS_ON_SIGNUP = "0"

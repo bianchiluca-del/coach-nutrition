@@ -204,7 +204,8 @@ test('si Supabase est indisponible, l’IA ne tourne pas gratuitement (fail-clos
 // ---------- Stripe ----------
 
 const WEBHOOK_SECRET = 'whsec_test_secret';
-const STRIPE_ENV = { ...BASE_ENV, STRIPE_SECRET_KEY: 'sk_test_123', STRIPE_WEBHOOK_SECRET: WEBHOOK_SECRET };
+const STRIPE_ENV = { ...BASE_ENV, PAYMENTS_ENABLED: 'true', STRIPE_SECRET_KEY: 'sk_test_123', STRIPE_WEBHOOK_SECRET: WEBHOOK_SECRET };
+const CLOSED_ENV = { ...STRIPE_ENV, PAYMENTS_ENABLED: 'false' };
 
 function signedWebhook(event, secret = WEBHOOK_SECRET, timestamp = Math.floor(Date.now() / 1000)) {
   const raw = JSON.stringify(event);
@@ -281,6 +282,27 @@ test('le paiement est refusé avec une clé Stripe live (mode test uniquement)',
     assert.equal(form.get('metadata[user_id]'), 'user-1');
     assert.equal(form.get('line_items[0][price_data][currency]'), 'cad');
     assert.match(form.get('success_url'), /^https:\/\/bianchiluca-del\.github\.io\/\?credits=success/);
+  } finally {
+    backend.restore();
+  }
+});
+
+test('achats fermés : pas de packs, pas de paiement, et aucun crédit même via un webhook valide', async () => {
+  const backend = installFakeBackend({ balance: 0 });
+  try {
+    for (const env of [CLOSED_ENV, { ...STRIPE_ENV, PAYMENTS_ENABLED: undefined }]) {
+      const status = await worker.fetch(new Request('https://proxy.test/v1/credits/status', { headers: { Origin: ORIGIN, Authorization: 'Bearer valid' } }), env);
+      assert.equal((await status.json()).paymentsEnabled, false);
+      const checkout = await worker.fetch(new Request('https://proxy.test/v1/credits/checkout', {
+        method: 'POST', headers: { Origin: ORIGIN, Authorization: 'Bearer valid' }, body: JSON.stringify({ packId: buildPacks()[0].id }),
+      }), env);
+      assert.equal(checkout.status, 503);
+      assert.equal((await checkout.json()).code, 'payments_unavailable');
+      const webhook = await worker.fetch(signedWebhook(paidEvent()), env);
+      assert.equal(webhook.status, 200);
+    }
+    assert.equal(backend.calls.some(call => call.url.includes('api.stripe.com')), false);
+    assert.equal(backend.balance(), 0);
   } finally {
     backend.restore();
   }
