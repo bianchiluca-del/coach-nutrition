@@ -4,7 +4,8 @@ import { CheckCircle2, Coins, HeartHandshake, Loader2, ShieldCheck, Sparkles, X 
 import { supabase } from '../lib/supabaseClient';
 import { creditsApiBase, currencyLabel, formatCreditCost, formatMoney } from '../lib/aiCredits';
 
-const RETURN_PATH = (import.meta.env?.BASE_URL || '/').replace(/\/?$/, '/');
+// Chemin réel de l'app (ex. /coach-nutrition/) : le « ./ » de Vite serait refusé par le Worker.
+const returnPath = () => (typeof window === 'undefined' ? '/' : window.location.pathname.replace(/[^/]*$/, '')) || '/';
 
 async function authorizedFetch(path, options = {}) {
   const base = creditsApiBase();
@@ -143,7 +144,7 @@ export function CreditsModal({ open, status, reason, onClose }) {
     setError(null);
     setBusyPack(pack.id);
     try {
-      const response = await authorizedFetch('/credits/checkout', { method: 'POST', body: JSON.stringify({ packId: pack.id, returnPath: RETURN_PATH }) });
+      const response = await authorizedFetch('/credits/checkout', { method: 'POST', body: JSON.stringify({ packId: pack.id, returnPath: returnPath() }) });
       const body = await response.json().catch(() => ({}));
       if (!response.ok || !body.url) throw new Error('Le paiement n’est pas disponible pour le moment. Réessaie plus tard.');
       window.location.assign(body.url);
