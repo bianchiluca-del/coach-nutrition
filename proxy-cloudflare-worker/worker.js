@@ -1,7 +1,21 @@
-// Cloudflare Worker — proxy sécurisé Coach Nutrition → OpenAI.
-// Secret requis : OPENAI_API_KEY.
-// Variables optionnelles : ALLOWED_ORIGINS (liste séparée par des virgules),
-// OPENAI_DAILY_MODEL, OPENAI_COMPLEX_MODEL et OPENAI_FALLBACK_MODEL.
+// Cloudflare Worker — proxy sécurisé Coach Nutrition → OpenAI + crédits IA au prix coûtant.
+//
+// Secrets (wrangler secret put) : OPENAI_API_KEY, SUPABASE_SERVICE_ROLE_KEY,
+//   STRIPE_SECRET_KEY (sk_test_… uniquement), STRIPE_WEBHOOK_SECRET.
+// Variables : AI_ENABLED (true/false), GLOBAL_DAILY_LIMIT (50), FREE_POOL_USD (5),
+//   FREE_CREDITS_ON_SIGNUP (0), COACH_UNLIMITED_EMAILS, CREDITS_DAILY_ANALYSIS (1),
+//   CREDITS_MEAL_REPLACEMENT (4), CREDITS_STRATEGIC_ADJUSTMENT (4), PACK_PRICES_CHF (3,5,10),
+//   USD_TO_CHF (0.816), ALLOWED_ORIGINS, OPENAI_DAILY_MODEL, OPENAI_COMPLEX_MODEL,
+//   OPENAI_FALLBACK_MODEL.
+//
+// Routes : POST /v1/messages (analyse) · GET /v1/credits/status ·
+//   POST /v1/credits/checkout · POST /v1/stripe/webhook (Stripe uniquement).
+
+import { TASK_TYPES, buildInstructions, validateContext, validateUserMessage } from './prompt.js';
+import { createCheckoutSession, rpc, verifyStripeSignature } from './billing.js';
+import {
+  DEFAULT_USD_TO_CHF, MAX_OUTPUT_TOKENS, buildPacks, callCostUsd, creditValueChf, parsePackPrices, taskCredits,
+} from './pricing.js';
 
 const DEFAULT_ORIGINS = [
   'https://bianchiluca-del.github.io',
@@ -121,6 +135,33 @@ function json(body, status, origin) {
   return new Response(JSON.stringify(body), { status, headers });
 }
 
+const intOr = (value, fallback) => {
+  const n = Number.parseInt(value, 10);
+  return Number.isFinite(n) && n >= 0 ? n : fallback;
+};
+const numOr = (value, fallback) => {
+  const n = Number(value);
+  return value !== undefined && value !== '' && Number.isFinite(n) && n >= 0 ? n : fallback;
+};
+
+export function config(env) {
+  const usdToChf = numOr(env.USD_TO_CHF, DEFAULT_USD_TO_CHF) || DEFAULT_USD_TO_CHF;
+  return {
+    aiEnabled: !['false', '0', 'off', 'no'].includes(String(env.AI_ENABLED ?? 'true').trim().toLowerCase()),
+    globalDailyLimit: intOr(env.GLOBAL_DAILY_LIMIT, 50),
+    freePoolUsd: numOr(env.FREE_POOL_USD, 5),
+    freeCreditsOnSignup: intOr(env.FREE_CREDITS_ON_SIGNUP, 0),
+    unlimitedEmails: String(env.COACH_UNLIMITED_EMAILS || '').split(',').map(v => v.trim().toLowerCase()).filter(Boolean),
+    credits: {
+      daily_analysis: taskCredits('daily_analysis', { daily_analysis: env.CREDITS_DAILY_ANALYSIS }),
+      meal_replacement: taskCredits('meal_replacement', { meal_replacement: env.CREDITS_MEAL_REPLACEMENT }),
+      strategic_adjustment: taskCredits('strategic_adjustment', { strategic_adjustment: env.CREDITS_STRATEGIC_ADJUSTMENT }),
+    },
+    usdToChf,
+    packs: buildPacks(parsePackPrices(env.PACK_PRICES_CHF), usdToChf),
+  };
+}
+
 async function authenticatedUser(request) {
   const authorization = request.headers.get('Authorization') || '';
   if (!authorization.startsWith('Bearer ')) return null;
@@ -138,6 +179,8 @@ async function authenticatedUser(request) {
     return null;
   }
 }
+
+const isUnlimited = (user, cfg) => Boolean(user?.email && cfg.unlimitedEmails.includes(String(user.email).toLowerCase()));
 
 async function privacySafeUserId(userId) {
   const bytes = new TextEncoder().encode(`coach-nutrition:${userId}`);
@@ -185,16 +228,25 @@ function mergeUsage(first, second) {
   };
 }
 
-async function callOpenAI(env, { model, systemPrompt, userMessage, taskType, safetyIdentifier, recovery = false }) {
+const usageCost = (model, usage) => callCostUsd(model, usage.input_tokens, usage.output_tokens, usage.cached_input_tokens);
+
+// OpenAI refuse faute de crédit sur le compte de l'app (solde prépayé épuisé).
+const isOutOfOpenAICredit = payload => payload?.error?.code === 'insufficient_quota'
+  || payload?.error?.type === 'insufficient_quota'
+  || payload?.error?.code === 'billing_hard_limit_reached';
+
+async function callOpenAI(env, { model, instructions, userMessage, taskType, safetyIdentifier, recovery = false }) {
   const complex = taskType === 'meal_replacement' || taskType === 'strategic_adjustment';
   const response = await fetch('https://api.openai.com/v1/responses', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${env.OPENAI_API_KEY}` },
     body: JSON.stringify({
       model,
-      instructions: systemPrompt,
+      instructions,
       input: userMessage,
-      max_output_tokens: recovery ? (complex ? 3600 : 2800) : (complex ? 2200 : 1600),
+      max_output_tokens: recovery
+        ? (complex ? MAX_OUTPUT_TOKENS.complexRecovery : MAX_OUTPUT_TOKENS.dailyRecovery)
+        : (complex ? MAX_OUTPUT_TOKENS.complex : MAX_OUTPUT_TOKENS.daily),
       reasoning: { effort: complex ? 'medium' : 'low' },
       text: {
         verbosity: 'low',
@@ -204,11 +256,266 @@ async function callOpenAI(env, { model, systemPrompt, userMessage, taskType, saf
       safety_identifier: safetyIdentifier,
     }),
   });
-  return { response, payload: await response.json() };
+  return { response, payload: await response.json().catch(() => ({})) };
+}
+
+// Exécute l'analyse (avec modèle de secours + UNE relance de récupération).
+// Renvoie { ok, status, body, costUsd } — ne touche jamais aux crédits.
+async function runAnalysis(env, { taskType, instructions, userMessage, safetyIdentifier }) {
+  const complex = taskType === 'meal_replacement' || taskType === 'strategic_adjustment';
+  const fallbackModel = env.OPENAI_FALLBACK_MODEL?.trim() || DEFAULT_FALLBACK_MODEL;
+  let model = complex
+    ? (env.OPENAI_COMPLEX_MODEL?.trim() || DEFAULT_COMPLEX_MODEL)
+    : (env.OPENAI_DAILY_MODEL?.trim() || DEFAULT_DAILY_MODEL);
+  let costUsd = 0;
+
+  let { response, payload } = await callOpenAI(env, { model, instructions, userMessage, taskType, safetyIdentifier });
+  const unavailable = response.status === 404
+    || payload?.error?.code === 'model_not_found'
+    || payload?.error?.code === 'unsupported_model';
+  if (!response.ok && unavailable) {
+    model = fallbackModel;
+    ({ response, payload } = await callOpenAI(env, { model, instructions, userMessage, taskType, safetyIdentifier }));
+  }
+
+  if (!response.ok) {
+    if (isOutOfOpenAICredit(payload)) {
+      return { ok: false, status: 503, costUsd, body: { error: 'OpenAI credit exhausted', code: 'openai_no_credit', retryable: false } };
+    }
+    if (response.status === 429) {
+      return { ok: false, status: 429, costUsd, body: { error: 'AI rate limit reached', code: 'ai_rate_limited', retryable: true } };
+    }
+    return { ok: false, status: 502, costUsd, body: { error: 'OpenAI request failed', code: 'ai_upstream_error', retryable: true } };
+  }
+
+  let usage = responseUsage(payload);
+  costUsd += usageCost(payload.model || model, usage);
+  let analysis;
+  let recovered = false;
+  try {
+    analysis = parseAnalysisContent(responseText(payload));
+  } catch {
+    // Réponse structurée exceptionnellement tronquée : UNE seule relance,
+    // côté serveur, jamais de boucle. Elle est comprise dans le prix du crédit.
+    recovered = true;
+    const recoveryInstructions = `${instructions}\n\nRÉCUPÉRATION TECHNIQUE : la tentative précédente n'était pas exploitable. Génère à nouveau la réponse complète et respecte strictement le schéma JSON, sans texte autour.`;
+    const recovery = await callOpenAI(env, {
+      model: fallbackModel, instructions: recoveryInstructions, userMessage, taskType, safetyIdentifier, recovery: true,
+    });
+    const recoveryUsage = responseUsage(recovery.payload);
+    usage = mergeUsage(usage, recoveryUsage);
+    costUsd += usageCost(recovery.payload?.model || fallbackModel, recoveryUsage);
+
+    if (!recovery.response.ok) {
+      if (isOutOfOpenAICredit(recovery.payload)) {
+        return { ok: false, status: 503, costUsd, body: { error: 'OpenAI credit exhausted', code: 'openai_no_credit', retryable: false } };
+      }
+      const status = recovery.response.status === 429 ? 429 : 502;
+      return {
+        ok: false, status, costUsd,
+        body: {
+          error: status === 429 ? 'AI rate limit reached' : 'AI response recovery failed',
+          code: status === 429 ? 'ai_rate_limited' : 'ai_recovery_failed',
+          retryable: true,
+        },
+      };
+    }
+    try {
+      analysis = parseAnalysisContent(responseText(recovery.payload));
+      payload = recovery.payload;
+      model = fallbackModel;
+    } catch {
+      return { ok: false, status: 502, costUsd, body: { error: 'AI response recovery failed', code: 'invalid_ai_json', retryable: true } };
+    }
+  }
+
+  return { ok: true, status: 200, costUsd, body: { analysis, model: payload.model || model, usage, recovered } };
+}
+
+const BILLING_DOWN = { error: 'Billing unavailable', code: 'billing_unavailable', retryable: true };
+
+async function handleAnalysis(request, env, origin, cfg) {
+  if (!cfg.aiEnabled) return json({ error: 'AI disabled', code: 'ai_disabled', retryable: false }, 503, origin);
+  if (!env.OPENAI_API_KEY) return json({ error: 'Server configuration missing' }, 500, origin);
+  const user = await authenticatedUser(request);
+  if (!user) return json({ error: 'Unauthorized' }, 401, origin);
+
+  let body;
+  try {
+    const raw = await request.text();
+    if (raw.length > 24000) return json({ error: 'Request too large', code: 'request_too_large' }, 413, origin);
+    body = JSON.parse(raw);
+  } catch {
+    return json({ error: 'Invalid request', code: 'invalid_request' }, 400, origin);
+  }
+  if (!body || typeof body !== 'object') return json({ error: 'Invalid request', code: 'invalid_request' }, 400, origin);
+  // Plus aucune instruction libre venant du navigateur.
+  if ('systemPrompt' in body || 'instructions' in body) {
+    return json({ error: 'Free prompts are not accepted', code: 'free_prompt_rejected' }, 400, origin);
+  }
+  const taskType = body.taskType || 'daily_analysis';
+  if (!TASK_TYPES.includes(taskType)) return json({ error: 'Invalid task type', code: 'invalid_task_type' }, 400, origin);
+
+  let instructions;
+  let userMessage;
+  try {
+    const context = validateContext(body.context);
+    const question = body.userQuestion ? validateUserMessage(body.userQuestion) : null;
+    instructions = buildInstructions(context, question);
+    userMessage = question || 'Analyse et propose les ajustements nécessaires pour atteindre les cibles.';
+  } catch (error) {
+    return json({ error: error.message || 'Invalid context', code: 'invalid_context' }, 400, origin);
+  }
+
+  // 1) Réserve / débit AVANT l'appel OpenAI.
+  let reservation;
+  try {
+    reservation = await rpc(env, SUPABASE_URL, 'ai_begin_request', {
+      p_user_id: user.id,
+      p_task_type: taskType,
+      p_credits: cfg.credits[taskType],
+      p_unlimited: isUnlimited(user, cfg),
+      p_global_daily_limit: cfg.globalDailyLimit,
+      p_free_pool_usd: cfg.freePoolUsd,
+      p_time_zone: 'Europe/Zurich',
+      p_signup_credits: cfg.freeCreditsOnSignup,
+    });
+  } catch {
+    return json(BILLING_DOWN, 503, origin);
+  }
+  if (!reservation?.ok) {
+    if (reservation?.code === 'no_credits') {
+      return json({ error: 'Not enough credits', code: 'no_credits', balance: reservation.balance ?? 0, required: reservation.required, retryable: false }, 402, origin);
+    }
+    if (reservation?.code === 'global_quota_reached') {
+      return json({ error: 'Global daily quota reached', code: 'global_quota_reached', retryable: false }, 429, origin);
+    }
+    return json(BILLING_DOWN, 503, origin);
+  }
+
+  // 2) Appel OpenAI. 3) Clôture : coût réel enregistré, remboursement si échec.
+  let result;
+  try {
+    const safetyIdentifier = await privacySafeUserId(user.id);
+    result = await runAnalysis(env, { taskType, instructions, userMessage, safetyIdentifier });
+  } catch {
+    result = { ok: false, status: 500, costUsd: 0, body: { error: 'Unexpected server error', code: 'ai_upstream_error', retryable: true } };
+  }
+
+  let finish = null;
+  try {
+    finish = await rpc(env, SUPABASE_URL, 'ai_finish_request', {
+      p_request_id: reservation.request_id, p_success: result.ok, p_cost_usd: Number(result.costUsd.toFixed(6)),
+    });
+  } catch {
+    // Si la clôture échoue, la requête « en cours » sera remboursée
+    // automatiquement après 15 minutes par ai_begin_request.
+  }
+
+  const billing = {
+    mode: reservation.billing,
+    charged: result.ok ? reservation.charged : 0,
+    refunded: !result.ok && reservation.charged > 0,
+    balance: finish?.balance ?? reservation.balance ?? null,
+  };
+  return json({ ...result.body, billing }, result.status, origin);
+}
+
+async function handleStatus(request, env, origin, cfg) {
+  const user = await authenticatedUser(request);
+  if (!user) return json({ error: 'Unauthorized' }, 401, origin);
+  let status;
+  try {
+    status = await rpc(env, SUPABASE_URL, 'ai_credit_status', {
+      p_user_id: user.id, p_unlimited: isUnlimited(user, cfg), p_free_pool_usd: cfg.freePoolUsd,
+    });
+  } catch {
+    return json(BILLING_DOWN, 503, origin);
+  }
+  const spent = Number(status.free_pool_spent_usd) || 0;
+  return json({
+    aiEnabled: cfg.aiEnabled,
+    balance: status.balance ?? 0,
+    unlimited: Boolean(status.unlimited),
+    freePool: { active: spent < cfg.freePoolUsd, spentUsd: Math.round(spent * 100) / 100, limitUsd: cfg.freePoolUsd },
+    costs: cfg.credits,
+    creditValueChf: Number(creditValueChf(cfg.usdToChf).toFixed(4)),
+    packs: cfg.packs,
+    paymentsEnabled: Boolean(env.STRIPE_SECRET_KEY && env.STRIPE_WEBHOOK_SECRET),
+    testMode: !String(env.STRIPE_SECRET_KEY || '').startsWith('sk_live_'),
+  }, 200, origin);
+}
+
+// Chemin de retour : uniquement un chemin relatif simple sur l'origine autorisée.
+const safeReturnPath = value => (typeof value === 'string' && /^\/[A-Za-z0-9_\-./]{0,120}$/.test(value) && !value.includes('..') ? value : '/');
+
+async function handleCheckout(request, env, origin, cfg) {
+  const user = await authenticatedUser(request);
+  if (!user) return json({ error: 'Unauthorized' }, 401, origin);
+  let body = {};
+  try { body = JSON.parse(await request.text() || '{}'); } catch { /* corps vide */ }
+  const pack = cfg.packs.find(candidate => candidate.id === body.packId);
+  if (!pack) return json({ error: 'Unknown pack', code: 'invalid_pack' }, 400, origin);
+  const base = `${origin}${safeReturnPath(body.returnPath)}`;
+  try {
+    const session = await createCheckoutSession(env, {
+      pack,
+      userId: user.id,
+      email: user.email,
+      successUrl: `${base}?credits=success&session_id={CHECKOUT_SESSION_ID}`,
+      cancelUrl: `${base}?credits=cancel`,
+    });
+    return json({ url: session.url }, 200, origin);
+  } catch (error) {
+    return json({ error: error.message, code: error.code || 'payments_unavailable' }, 503, origin);
+  }
+}
+
+// Webhook Stripe : SEULE voie qui ajoute des crédits. Signature vérifiée,
+// montant recontrôlé, idempotent (événement + session).
+async function handleStripeWebhook(request, env, cfg) {
+  const raw = await request.text();
+  const valid = await verifyStripeSignature(raw, request.headers.get('Stripe-Signature'), env.STRIPE_WEBHOOK_SECRET);
+  if (!valid) return new Response('invalid signature', { status: 400 });
+  let event;
+  try { event = JSON.parse(raw); } catch { return new Response('invalid payload', { status: 400 }); }
+
+  const handled = ['checkout.session.completed', 'checkout.session.async_payment_succeeded'];
+  if (!handled.includes(event?.type)) return new Response('ignored', { status: 200 });
+  const session = event.data?.object || {};
+  if (session.payment_status !== 'paid') return new Response('not paid yet', { status: 200 });
+
+  const userId = session.metadata?.user_id || session.client_reference_id;
+  const pack = cfg.packs.find(candidate => candidate.id === session.metadata?.pack_id);
+  if (!userId || !pack || session.amount_total !== pack.amountCents || String(session.currency).toLowerCase() !== 'chf') {
+    return new Response('pack mismatch', { status: 200 });
+  }
+  try {
+    await rpc(env, SUPABASE_URL, 'credits_apply_purchase', {
+      p_event_id: event.id,
+      p_session_id: session.id,
+      p_user_id: userId,
+      p_credits: pack.credits,
+      p_amount_cents: session.amount_total,
+      p_currency: 'chf',
+    });
+  } catch {
+    // 500 → Stripe renverra l'événement plus tard (l'idempotence évite tout doublon).
+    return new Response('retry later', { status: 500 });
+  }
+  return new Response('ok', { status: 200 });
 }
 
 export default {
   async fetch(request, env) {
+    const cfg = config(env);
+    const path = new URL(request.url).pathname;
+
+    if (path.endsWith('/stripe/webhook')) {
+      if (request.method !== 'POST') return new Response('Method not allowed', { status: 405 });
+      return handleStripeWebhook(request, env, cfg);
+    }
+
     const origin = allowedOrigin(request, env);
     if (!origin) return json({ error: 'Origin not allowed' }, 403, null);
 
@@ -217,103 +524,21 @@ export default {
         status: 204,
         headers: {
           'Access-Control-Allow-Origin': origin,
-          'Access-Control-Allow-Methods': 'POST, OPTIONS',
+          'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
           'Access-Control-Allow-Headers': 'Authorization, Content-Type',
           'Access-Control-Max-Age': '86400',
           'Vary': 'Origin',
         },
       });
     }
-    if (request.method !== 'POST') return json({ error: 'Method not allowed' }, 405, origin);
-    if (!env.OPENAI_API_KEY) {
-      return json({ error: 'Server configuration missing' }, 500, origin);
-    }
-    const user = await authenticatedUser(request);
-    if (!user) return json({ error: 'Unauthorized' }, 401, origin);
 
     try {
-      const raw = await request.text();
-      if (raw.length > 65000) return json({ error: 'Request too large' }, 413, origin);
-      const { systemPrompt, userMessage, taskType = 'daily_analysis' } = JSON.parse(raw);
-      if (typeof systemPrompt !== 'string' || typeof userMessage !== 'string' || systemPrompt.length > 50000 || userMessage.length > 2000) {
-        return json({ error: 'Invalid request' }, 400, origin);
-      }
-      if (!['daily_analysis', 'meal_replacement', 'strategic_adjustment'].includes(taskType)) {
-        return json({ error: 'Invalid task type' }, 400, origin);
-      }
-
-      const complex = taskType === 'meal_replacement' || taskType === 'strategic_adjustment';
-      const preferredModel = complex
-        ? (env.OPENAI_COMPLEX_MODEL?.trim() || DEFAULT_COMPLEX_MODEL)
-        : (env.OPENAI_DAILY_MODEL?.trim() || DEFAULT_DAILY_MODEL);
-      const safetyIdentifier = await privacySafeUserId(user.id);
-      let { response: openAIResponse, payload } = await callOpenAI(env, {
-        model: preferredModel, systemPrompt, userMessage, taskType, safetyIdentifier,
-      });
-      let model = preferredModel;
-
-      const unavailable = openAIResponse.status === 404
-        || payload?.error?.code === 'model_not_found'
-        || payload?.error?.code === 'unsupported_model';
-      if (!openAIResponse.ok && unavailable) {
-        model = env.OPENAI_FALLBACK_MODEL?.trim() || DEFAULT_FALLBACK_MODEL;
-        ({ response: openAIResponse, payload } = await callOpenAI(env, {
-          model, systemPrompt, userMessage, taskType, safetyIdentifier,
-        }));
-      }
-
-      if (!openAIResponse.ok) {
-        return json({ error: payload?.error?.message || 'OpenAI request failed' }, openAIResponse.status, origin);
-      }
-
-      let usage = responseUsage(payload);
-      let analysis;
-      let recovered = false;
-      try {
-        analysis = parseAnalysisContent(responseText(payload));
-      } catch {
-        // Une réponse structurée peut exceptionnellement être tronquée ou mal
-        // sérialisée. On la régénère une seule fois côté serveur, avec plus de
-        // marge de sortie, au lieu d'exposer une erreur JSON au client.
-        recovered = true;
-        const recoveryModel = env.OPENAI_FALLBACK_MODEL?.trim() || DEFAULT_FALLBACK_MODEL;
-        const recoveryPrompt = `${systemPrompt}\n\nRÉCUPÉRATION TECHNIQUE : la tentative précédente n'était pas exploitable. Génère à nouveau la réponse complète et respecte strictement le schéma JSON, sans texte autour.`;
-        const recoveryResult = await callOpenAI(env, {
-          model: recoveryModel,
-          systemPrompt: recoveryPrompt,
-          userMessage,
-          taskType,
-          safetyIdentifier,
-          recovery: true,
-        });
-        usage = mergeUsage(usage, responseUsage(recoveryResult.payload));
-
-        if (!recoveryResult.response.ok) {
-          const status = recoveryResult.response.status === 429 ? 429 : 502;
-          return json({
-            error: status === 429 ? 'AI rate limit reached' : 'AI response recovery failed',
-            code: status === 429 ? 'ai_rate_limited' : 'ai_recovery_failed',
-            retryable: true,
-          }, status, origin);
-        }
-
-        try {
-          analysis = parseAnalysisContent(responseText(recoveryResult.payload));
-          payload = recoveryResult.payload;
-          model = recoveryModel;
-        } catch {
-          return json({ error: 'AI response recovery failed', code: 'invalid_ai_json', retryable: true }, 502, origin);
-        }
-      }
-
-      return json({
-        analysis,
-        model: payload.model || model,
-        usage,
-        recovered,
-      }, 200, origin);
-    } catch (error) {
-      return json({ error: error instanceof Error ? error.message : 'Unexpected server error' }, 500, origin);
+      if (path.endsWith('/credits/status') && request.method === 'GET') return await handleStatus(request, env, origin, cfg);
+      if (path.endsWith('/credits/checkout') && request.method === 'POST') return await handleCheckout(request, env, origin, cfg);
+      if (request.method !== 'POST') return json({ error: 'Method not allowed' }, 405, origin);
+      return await handleAnalysis(request, env, origin, cfg);
+    } catch {
+      return json({ error: 'Unexpected server error' }, 500, origin);
     }
   },
 };

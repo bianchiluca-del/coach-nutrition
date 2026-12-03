@@ -3,3 +3,17 @@ main = "worker.js"
 compatibility_date = "2026-08-15"
 workers_dev = true
 preview_urls = false
+
+# Réglages non secrets (modifiables ici ou dans le tableau de bord Cloudflare).
+# Les secrets se posent avec : npx wrangler secret put NOM
+[vars]
+AI_ENABLED = "true"                # "false" coupe l'IA instantanément
+GLOBAL_DAILY_LIMIT = "50"          # analyses max par jour, tous utilisateurs confondus
+FREE_POOL_USD = "5"                # enveloppe offerte avant que chacun paie
+FREE_CREDITS_ON_SIGNUP = "0"
+COACH_UNLIMITED_EMAILS = ""        # le rôle coach Supabase suffit déjà
+CREDITS_DAILY_ANALYSIS = "1"
+CREDITS_MEAL_REPLACEMENT = "4"
+CREDITS_STRATEGIC_ADJUSTMENT = "4"
+PACK_PRICES_CHF = "3,5,10"
+USD_TO_CHF = "0.816"

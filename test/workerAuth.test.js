@@ -2,189 +2,109 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import worker from '../proxy-cloudflare-worker/worker.js';
+import { BASE_ENV, analysisRequest, goodAnalysis, installFakeBackend, validContext } from './helpers/fakeBackend.js';
 
-const ORIGIN = 'https://bianchiluca-del.github.io';
+const ENV = { ...BASE_ENV, FREE_POOL_USD: '5' };
 
-test('le proxy valide la session avec le projet Supabase de production', async () => {
-  const originalFetch = globalThis.fetch;
-  const calls = [];
-
-  globalThis.fetch = async (url, options = {}) => {
-    calls.push({ url: String(url), options });
-
-    if (String(url).endsWith('/auth/v1/user')) {
-      return new Response(JSON.stringify({ id: 'user-id' }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      });
-    }
-
-    return new Response(JSON.stringify({
-      model: 'gpt-5.6-luna',
-      output: [{ content: [{ type: 'output_text', text: JSON.stringify({
-        headline: 'Test',
-        summary: 'Test réussi',
-        observations: [],
-        actions: [],
-        clarifying_question: null,
-      }) }] }],
-      usage: { input_tokens: 10, output_tokens: 5, input_tokens_details: { cached_tokens: 2 } },
-    }), {
-      status: 200,
-      headers: { 'Content-Type': 'application/json' },
-    });
-  };
-
+test('le proxy valide la session avec le projet Supabase de production et construit les instructions côté serveur', async () => {
+  const backend = installFakeBackend();
   try {
-    const response = await worker.fetch(new Request('https://proxy.test/v1/messages', {
-      method: 'POST',
-      headers: {
-        Origin: ORIGIN,
-        Authorization: 'Bearer valid-session-token',
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({ systemPrompt: 'Analyse.', userMessage: 'Test.' }),
-    }), { OPENAI_API_KEY: 'test-key' });
-
+    const response = await worker.fetch(analysisRequest({ context: validContext() }), ENV);
     assert.equal(response.status, 200);
-    assert.equal(calls[0].url, 'https://hkwmsndqojpeyqmtkblt.supabase.co/auth/v1/user');
-    assert.equal(calls[0].options.headers.Authorization, 'Bearer valid-session-token');
-    assert.match(calls[0].options.headers.apikey, /^sb_publishable_/);
-    assert.equal(calls[1].url, 'https://api.openai.com/v1/responses');
-    const requestBody = JSON.parse(calls[1].options.body);
+    const auth = backend.calls[0];
+    assert.equal(auth.url, 'https://hkwmsndqojpeyqmtkblt.supabase.co/auth/v1/user');
+    assert.equal(auth.options.headers.Authorization, 'Bearer valid');
+    assert.match(auth.options.headers.apikey, /^sb_publishable_/);
+    const openaiCall = backend.calls.find(call => call.url === 'https://api.openai.com/v1/responses');
+    const requestBody = JSON.parse(openaiCall.options.body);
     assert.equal(requestBody.model, 'gpt-5.6-luna');
     assert.equal(requestBody.store, false);
     assert.equal(requestBody.reasoning.effort, 'low');
     assert.equal(requestBody.text.format.type, 'json_schema');
-    assert.notEqual(requestBody.safety_identifier, 'user-id');
+    assert.match(requestBody.instructions, /riz:Riz,80g,280\/6\/60\/1,P/);
+    assert.match(requestBody.instructions, /CIBLE 2200\/150\/250\/70/);
+    assert.notEqual(requestBody.safety_identifier, 'user-1');
     assert.match(requestBody.safety_identifier, /^[a-f0-9]{64}$/);
   } finally {
-    globalThis.fetch = originalFetch;
+    backend.restore();
   }
 });
 
 test('les remplacements de repas utilisent le modèle de raisonnement renforcé', async () => {
-  const originalFetch = globalThis.fetch;
-  const calls = [];
-  globalThis.fetch = async (url, options = {}) => {
-    calls.push({ url: String(url), options });
-    if (String(url).endsWith('/auth/v1/user')) {
-      return new Response(JSON.stringify({ id: 'replacement-user' }), { status: 200, headers: { 'Content-Type': 'application/json' } });
-    }
-    return new Response(JSON.stringify({
-      model: 'gpt-5.6-terra',
-      output_text: JSON.stringify({ headline: 'Options', summary: 'Trois choix.', observations: [], actions: [], clarifying_question: null }),
-      usage: {},
-    }), { status: 200, headers: { 'Content-Type': 'application/json' } });
-  };
-
+  const backend = installFakeBackend();
   try {
-    const response = await worker.fetch(new Request('https://proxy.test/v1/messages', {
-      method: 'POST',
-      headers: { Origin: ORIGIN, Authorization: 'Bearer valid-session-token', 'Content-Type': 'application/json' },
-      body: JSON.stringify({ systemPrompt: 'Analyse.', userMessage: 'Remplace mon repas.', taskType: 'meal_replacement' }),
-    }), { OPENAI_API_KEY: 'test-key' });
-
+    const response = await worker.fetch(analysisRequest({ context: validContext(), userQuestion: 'Remplace mon repas.', taskType: 'meal_replacement' }), ENV);
     assert.equal(response.status, 200);
-    const requestBody = JSON.parse(calls[1].options.body);
+    const requestBody = JSON.parse(backend.calls.find(call => call.url.includes('openai')).options.body);
     assert.equal(requestBody.model, 'gpt-5.6-terra');
     assert.equal(requestBody.reasoning.effort, 'medium');
     assert.equal(requestBody.max_output_tokens, 2200);
+    assert.equal(requestBody.input, 'Remplace mon repas.');
   } finally {
-    globalThis.fetch = originalFetch;
+    backend.restore();
   }
 });
 
-test('le proxy régénère automatiquement une réponse IA dont le JSON est mal formé', async () => {
-  const originalFetch = globalThis.fetch;
-  const calls = [];
-  let openAiAttempt = 0;
-  globalThis.fetch = async (url, options = {}) => {
-    calls.push({ url: String(url), options });
-    if (String(url).endsWith('/auth/v1/user')) {
-      return new Response(JSON.stringify({ id: 'recovery-user' }), { status: 200, headers: { 'Content-Type': 'application/json' } });
-    }
-    openAiAttempt += 1;
-    const outputText = openAiAttempt === 1
-      ? '{"headline":"Bilan" "summary":"Virgule manquante"}'
-      : JSON.stringify({ headline: 'Bilan récupéré', summary: 'Réponse valide.', observations: [], actions: [], clarifying_question: null });
-    return new Response(JSON.stringify({
-      model: openAiAttempt === 1 ? 'gpt-5.6-luna' : 'gpt-4.1-mini',
-      output_text: outputText,
-      usage: { input_tokens: 10, output_tokens: 5, input_tokens_details: { cached_tokens: 2 } },
-    }), { status: 200, headers: { 'Content-Type': 'application/json' } });
-  };
-
+test('le proxy régénère UNE fois une réponse IA dont le JSON est mal formé', async () => {
+  const backend = installFakeBackend({
+    openai: attempt => ({
+      status: 200,
+      body: {
+        model: attempt === 1 ? 'gpt-5.6-luna' : 'gpt-4.1-mini',
+        output_text: attempt === 1 ? '{"headline":"Bilan" "summary":"Virgule manquante"}' : goodAnalysis('Bilan récupéré'),
+        usage: { input_tokens: 10, output_tokens: 5, input_tokens_details: { cached_tokens: 2 } },
+      },
+    }),
+  });
   try {
-    const response = await worker.fetch(new Request('https://proxy.test/v1/messages', {
-      method: 'POST',
-      headers: { Origin: ORIGIN, Authorization: 'Bearer valid-session-token', 'Content-Type': 'application/json' },
-      body: JSON.stringify({ systemPrompt: 'Analyse.', userMessage: 'Test.' }),
-    }), { OPENAI_API_KEY: 'test-key' });
-
+    const response = await worker.fetch(analysisRequest({ context: validContext() }), ENV);
     assert.equal(response.status, 200);
     const body = await response.json();
     assert.equal(body.analysis.headline, 'Bilan récupéré');
     assert.equal(body.recovered, true);
     assert.deepEqual(body.usage, { input_tokens: 20, output_tokens: 10, cached_input_tokens: 4 });
-    assert.equal(calls.length, 3);
-    const recoveryRequest = JSON.parse(calls[2].options.body);
-    assert.equal(recoveryRequest.model, 'gpt-4.1-mini');
-    assert.equal(recoveryRequest.max_output_tokens, 2800);
-    assert.match(recoveryRequest.instructions, /RÉCUPÉRATION TECHNIQUE/);
+    assert.equal(backend.openaiCalls, 2);
+    const recovery = JSON.parse(backend.calls.filter(call => call.url.includes('openai'))[1].options.body);
+    assert.equal(recovery.model, 'gpt-4.1-mini');
+    assert.equal(recovery.max_output_tokens, 2800);
+    assert.match(recovery.instructions, /RÉCUPÉRATION TECHNIQUE/);
   } finally {
-    globalThis.fetch = originalFetch;
+    backend.restore();
   }
 });
 
-test('le proxy renvoie une erreur temporaire sûre si les deux réponses IA sont invalides', async () => {
-  const originalFetch = globalThis.fetch;
-  globalThis.fetch = async (url) => {
-    if (String(url).endsWith('/auth/v1/user')) {
-      return new Response(JSON.stringify({ id: 'double-failure-user' }), { status: 200, headers: { 'Content-Type': 'application/json' } });
-    }
-    return new Response(JSON.stringify({ model: 'test-model', output_text: '{JSON invalide', usage: {} }), {
-      status: 200,
-      headers: { 'Content-Type': 'application/json' },
-    });
-  };
-
+test('le proxy renvoie une erreur temporaire sûre si les deux réponses IA sont invalides, sans boucler', async () => {
+  const backend = installFakeBackend({ openai: () => ({ status: 200, body: { model: 'gpt-5.6-luna', output_text: '{JSON invalide', usage: {} } }) });
   try {
-    const response = await worker.fetch(new Request('https://proxy.test/v1/messages', {
-      method: 'POST',
-      headers: { Origin: ORIGIN, Authorization: 'Bearer valid-session-token', 'Content-Type': 'application/json' },
-      body: JSON.stringify({ systemPrompt: 'Analyse.', userMessage: 'Test.' }),
-    }), { OPENAI_API_KEY: 'test-key' });
-
+    const response = await worker.fetch(analysisRequest({ context: validContext() }), ENV);
     assert.equal(response.status, 502);
-    assert.deepEqual(await response.json(), {
-      error: 'AI response recovery failed',
-      code: 'invalid_ai_json',
-      retryable: true,
-    });
+    const body = await response.json();
+    assert.equal(body.code, 'invalid_ai_json');
+    assert.equal(body.retryable, true);
+    assert.equal(backend.openaiCalls, 2, 'une seule relance, jamais de boucle');
   } finally {
-    globalThis.fetch = originalFetch;
+    backend.restore();
   }
 });
 
 test('le proxy refuse une requête sans session avant tout appel externe', async () => {
-  const originalFetch = globalThis.fetch;
-  let called = false;
-  globalThis.fetch = async () => {
-    called = true;
-    throw new Error('ne doit pas être appelé');
-  };
-
+  const backend = installFakeBackend();
   try {
-    const response = await worker.fetch(new Request('https://proxy.test/v1/messages', {
-      method: 'POST',
-      headers: { Origin: ORIGIN, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ systemPrompt: 'Analyse.', userMessage: 'Test.' }),
-    }), { OPENAI_API_KEY: 'test-key' });
-
+    const response = await worker.fetch(analysisRequest({ context: validContext() }, { token: null }), ENV);
     assert.equal(response.status, 401);
-    assert.equal(called, false);
+    assert.equal(backend.calls.length, 0);
   } finally {
-    globalThis.fetch = originalFetch;
+    backend.restore();
+  }
+});
+
+test('le proxy refuse une origine inconnue', async () => {
+  const backend = installFakeBackend();
+  try {
+    const response = await worker.fetch(analysisRequest({ context: validContext() }, { origin: 'https://evil.example' }), ENV);
+    assert.equal(response.status, 403);
+    assert.equal(backend.calls.length, 0);
+  } finally {
+    backend.restore();
   }
 });
