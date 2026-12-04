@@ -107,6 +107,20 @@ export async function loadDailyHistory({ userId, profileId, fromDateKey }) {
   }));
 }
 
+// Une journée passée précise (un mode), pour la compléter après coup.
+export async function loadDailyState({ userId, profileId, modeId, dateKey }) {
+  const { data, error } = await supabase
+    .from('user_daily_state')
+    .select('plan_json, status_json, insight_json, real_qty_json, collapsed_json, changes_since_analysis, updated_at')
+    .eq('user_id', userId)
+    .eq('profile_id', profileId)
+    .eq('mode_id', modeId)
+    .eq('date_key', dateKey)
+    .maybeSingle();
+  if (error) throw error;
+  return data || null;
+}
+
 export async function saveDailyStates({ userId, dateKey, rows }) {
   if (!rows.length) return;
   const { error } = await supabase.from('user_daily_state').upsert(
