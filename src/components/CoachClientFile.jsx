@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, CalendarDays, Check, ChefHat, ClipboardList, Loader2, MessageCircle, Ruler, Send, ShieldCheck, Utensils } from 'lucide-react';
+import { ArrowLeft, CalendarDays, Check, ChefHat, ClipboardList, Loader2, MessageCircle, Ruler, Send, ShieldCheck, Utensils, X } from 'lucide-react';
 import { createCoachClientUpdate, loadCoachClientFile } from '../lib/coachAccess';
 import { buildPreferences, featuredAvoidLists } from '../lib/recipeEngine.js';
 import { localDateKey } from '../lib/date';
@@ -9,12 +9,16 @@ import AdherencePanel from './AdherencePanel.jsx';
 import RecipeCalculator from './RecipeCalculator.jsx';
 import SupplementsCard from './SupplementsCard.jsx';
 import { buildAdherenceHistory, dayAdherence, targetForPlan } from '../lib/adherence.js';
+import { buildCoachDayView } from '../lib/coachDayView.js';
 
 const formatDate = value => {
   if (!value) return '—';
   const normalized = /^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T12:00:00` : value;
   return new Date(normalized).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' });
 };
+const formatDateTime = value => value
+  ? new Date(value).toLocaleString('fr-FR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
+  : '—';
 const round = value => Math.round(Number(value) || 0);
 const parseGrams = qty => {
   const match = String(qty || '').replace(',', '.').match(/([\d.]+)\s*g\b/i);
@@ -44,18 +48,26 @@ const MacroCards = ({ values }) => <MacroSummary values={values || {}} compact /
 
 const RECIPE_BY_ID = Object.fromEntries(RECIPES.map(recipe => [recipe.id, recipe]));
 
-// Une journée du client, présentée comme son Journal : repas, aliments
-// cochés ou sautés, recettes choisies (avec photo) et score du jour.
+// Une journée du client, présentée comme son Journal (lecture seule) :
+// le plan complet, chaque aliment avec son état — fait, sauté ou pas encore coché.
+const STATE_STYLE = {
+  done: { box: 'bg-emerald-500 text-white', row: 'bg-emerald-50 border-emerald-200', text: 'text-stone-800' },
+  skip: { box: 'bg-slate-400 text-white', row: 'bg-stone-50 border-stone-200 opacity-70', text: 'text-stone-500 line-through' },
+  todo: { box: 'border-2 border-slate-300 bg-white', row: 'bg-white border-stone-100', text: 'text-stone-600' },
+};
+const MEAL_BADGE = {
+  done: ['Fait', 'bg-emerald-100 text-emerald-700'],
+  skip: ['Pas pris', 'bg-slate-100 text-slate-600'],
+  partial: ['En cours', 'bg-amber-100 text-amber-700'],
+  todo: ['Pas coché', 'bg-stone-100 text-stone-500'],
+};
+
 function CoachDayCard({ row, target }) {
   const consumed = consumedMacros(row);
   const plan = Array.isArray(row.plan_json) ? row.plan_json : [];
   const status = row.status_json || {};
   const adherence = dayAdherence({ plan, status, realQty: row.real_qty_json || {}, target, carryover: row.real_qty_json?.__modeCarryover });
-  const meals = plan.map(meal => ({
-    meal,
-    done: (meal.items || []).filter(item => status[`${meal.id}-${item.id}`] === 'done'),
-    skipped: (meal.items || []).filter(item => status[`${meal.id}-${item.id}`] === 'skip'),
-  })).filter(entry => entry.done.length || entry.skipped.length);
+  const { meals, totals } = buildCoachDayView(row);
   return (
     <article className="space-y-3 rounded-3xl border border-stone-200 bg-white p-4 shadow-sm">
       <div className="flex items-start justify-between gap-3">
@@ -69,25 +81,53 @@ function CoachDayCard({ row, target }) {
         </div>
       </div>
       <MacroCards values={consumed} />
+      {totals.total > 0 && (
+        <div className="grid grid-cols-3 gap-2 text-center text-[11px] font-bold">
+          <div className="rounded-xl bg-emerald-50 p-2 text-emerald-700"><span className="block text-base tabular-nums">{totals.done}</span>faits</div>
+          <div className="rounded-xl bg-slate-50 p-2 text-slate-600"><span className="block text-base tabular-nums">{totals.skip}</span>sautés</div>
+          <div className="rounded-xl bg-stone-50 p-2 text-stone-500"><span className="block text-base tabular-nums">{totals.todo}</span>pas cochés</div>
+        </div>
+      )}
       {meals.length === 0
-        ? <p className="rounded-2xl bg-stone-50 p-3 text-center text-xs text-stone-500">Aucun repas coché ce jour-là.</p>
-        : <ul className="divide-y divide-stone-100 rounded-2xl border border-stone-100">
-            {meals.map(({ meal, done, skipped }) => (
-              <li key={meal.id} className="flex gap-3 p-3">
-                <MealIcon meal={meal} size={16} />
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-bold text-stone-900">{meal.name}</p>
-                  {done.map(item => {
-                    const recipe = item.recipeId ? RECIPE_BY_ID[item.recipeId] : null;
-                    return recipe
-                      ? <div key={item.id} className="mt-1.5 flex items-center gap-2"><RecipeImage recipe={recipe} width={120} rounded="rounded-lg" className="h-9 w-9 shrink-0" /><span className="min-w-0 text-xs font-semibold text-stone-700">{recipe.name}<span className="font-normal text-stone-400"> · {round(item.cal)} kcal</span></span></div>
-                      : <p key={item.id} className="mt-0.5 flex items-start gap-1.5 text-xs text-stone-700"><Check size={12} className="mt-0.5 shrink-0 text-emerald-600" />{item.name}<span className="text-stone-400">· {item.qty}</span></p>;
-                  })}
-                  {skipped.length > 0 && <p className="mt-1 text-[11px] text-stone-400">Non pris : {skipped.map(item => item.name).join(', ')}</p>}
-                </div>
-              </li>
-            ))}
-          </ul>}
+        ? <p className="rounded-2xl bg-stone-50 p-3 text-center text-xs text-stone-500">Aucun plan enregistré ce jour-là.</p>
+        : <div className="space-y-2">
+            {meals.map(({ meal, items, counts, mealState }) => {
+              const [badgeLabel, badgeClass] = MEAL_BADGE[mealState];
+              return (
+                <section key={meal.id} className="rounded-2xl border border-stone-100 p-2">
+                  <div className="flex items-center gap-2 px-1 pb-1.5">
+                    <MealIcon meal={meal} size={16} />
+                    <p className="min-w-0 flex-1 text-sm font-bold text-stone-900">{meal.name}</p>
+                    <span className="text-[11px] tabular-nums text-stone-400">{counts.done}/{items.length}</span>
+                    <span className={`rounded-full px-2 py-0.5 text-[10px] font-black ${badgeClass}`}>{badgeLabel}</span>
+                  </div>
+                  <ul className="space-y-1">
+                    {items.map(({ item, state, realQty }) => {
+                      const style = STATE_STYLE[state];
+                      const recipe = item.recipeId ? RECIPE_BY_ID[item.recipeId] : null;
+                      return (
+                        <li key={item.id} className={`flex items-center gap-2.5 rounded-lg border p-2 ${style.row}`}>
+                          <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded ${style.box}`} aria-label={state === 'done' ? 'Fait' : state === 'skip' ? 'Sauté' : 'Pas coché'}>
+                            {state === 'done' && <Check size={12} />}
+                            {state === 'skip' && <X size={12} />}
+                          </span>
+                          {recipe && <RecipeImage recipe={recipe} width={120} rounded="rounded-md" className="h-8 w-8 shrink-0" />}
+                          <div className="min-w-0 flex-1">
+                            <p className={`text-xs font-semibold ${style.text}`}>
+                              {recipe ? recipe.name : item.name}
+                              {item.qty && <span className="font-normal text-stone-400"> · {realQty !== null ? `${realQty} g (prévu ${item.qty})` : item.qty}</span>}
+                              {item.aiAdded && <span className="ml-1 inline-block rounded-full bg-violet-100 px-1.5 py-0.5 text-[10px] font-bold text-violet-700">{item.manualAdded ? 'Manuel' : 'Hors plan'}</span>}
+                            </p>
+                            {!item.suppl && (() => { const ratio = realQty !== null && parseGrams(item.qty) ? realQty / parseGrams(item.qty) : 1; return <p className="text-[10px] tabular-nums text-stone-400">{round(item.cal * ratio)} kcal · P{round(item.p * ratio)} · G{round(item.g * ratio)} · L{round(item.l * ratio)}</p>; })()}
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </section>
+              );
+            })}
+          </div>}
     </article>
   );
 }
@@ -145,7 +185,9 @@ export default function CoachClientFile({ client, onBack }) {
   const avoidByMode = useMemo(() => Object.fromEntries(Object.values(file?.profile?.plan_modes_json || {}).map(mode => [mode.id, featuredAvoidLists(mode.plan || [], { preferences: recipePreferences, dateKey: planDateKey })])), [file?.profile?.plan_modes_json, recipePreferences, planDateKey]);
   const currentMode = file?.preferences?.current_mode_id || 'standard';
   const latestDaily = (file?.daily || []).find(row => row.mode_id === currentMode) || file?.daily?.[0];
-  const latestConsumed = consumedMacros(latestDaily);
+  const todayKey = localDateKey();
+  const todayDaily = (file?.daily || []).find(row => row.mode_id === currentMode && row.date_key === todayKey)
+    || (file?.daily || []).find(row => row.date_key === todayKey);
   // Calculateur côté coach : la journée d'aujourd'hui du client (ou son plan vierge).
   const calculatorData = useMemo(() => {
     const mode = Object.values(file?.profile?.plan_modes_json || {}).find(item => item.id === currentMode);
@@ -195,7 +237,9 @@ export default function CoachClientFile({ client, onBack }) {
 
       {!loading && file && tab === 'summary' && <div className="space-y-4">
         <AdherencePanel history={adherenceHistory} title="Assiduité du client" showEncouragement={false} />
-        <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"><p className="text-xs font-black uppercase tracking-widest text-slate-400">Aujourd’hui · {currentMode}</p><h2 className="mt-1 font-black text-slate-900">Consommé enregistré</h2><div className="mt-3"><MacroCards values={latestConsumed} /></div><p className="mt-2 text-xs text-slate-400">Dernière synchronisation : {formatDate(latestDaily?.updated_at)}</p></section>
+        {todayDaily
+          ? <div><p className="mb-2 px-1 text-xs font-black uppercase tracking-widest text-slate-400">Aujourd’hui · carte du jour</p><CoachDayCard row={todayDaily} target={targetForMode(todayDaily.mode_id)} /><p className="mt-2 px-1 text-xs text-slate-400">Dernière synchronisation : {formatDateTime(todayDaily.updated_at)}</p></div>
+          : <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"><p className="text-xs font-black uppercase tracking-widest text-slate-400">Aujourd’hui · {currentMode}</p><h2 className="mt-1 font-black text-slate-900">Rien de coché aujourd’hui</h2><p className="mt-1 text-sm text-slate-500">Le client n’a pas encore ouvert ou coché son Journal aujourd’hui.</p><p className="mt-2 text-xs text-slate-400">Dernière synchronisation : {formatDateTime(latestDaily?.updated_at)}</p></section>}
         <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"><h2 className="font-black text-slate-900">Point de départ</h2><div className="mt-3 grid grid-cols-2 gap-2 text-sm">{[
           ['Objectif', questionnaire.goal], ['Poids', questionnaire.weight ? `${questionnaire.weight} kg` : '—'],
           ['Taille', questionnaire.height ? `${questionnaire.height} cm` : '—'], ['Entraînements', questionnaire.trainingDays ? `${questionnaire.trainingDays}/semaine` : '—'],
