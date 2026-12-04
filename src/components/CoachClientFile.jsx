@@ -16,6 +16,9 @@ const formatDate = value => {
   const normalized = /^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T12:00:00` : value;
   return new Date(normalized).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' });
 };
+const formatDateTime = value => value
+  ? new Date(value).toLocaleString('fr-FR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
+  : '—';
 const round = value => Math.round(Number(value) || 0);
 const parseGrams = qty => {
   const match = String(qty || '').replace(',', '.').match(/([\d.]+)\s*g\b/i);
@@ -115,7 +118,7 @@ function CoachDayCard({ row, target }) {
                               {item.qty && <span className="font-normal text-stone-400"> · {realQty !== null ? `${realQty} g (prévu ${item.qty})` : item.qty}</span>}
                               {item.aiAdded && <span className="ml-1 inline-block rounded-full bg-violet-100 px-1.5 py-0.5 text-[10px] font-bold text-violet-700">{item.manualAdded ? 'Manuel' : 'Hors plan'}</span>}
                             </p>
-                            {!item.suppl && <p className="text-[10px] tabular-nums text-stone-400">{round(item.cal)} kcal · P{round(item.p)} · G{round(item.g)} · L{round(item.l)}</p>}
+                            {!item.suppl && (() => { const ratio = realQty !== null && parseGrams(item.qty) ? realQty / parseGrams(item.qty) : 1; return <p className="text-[10px] tabular-nums text-stone-400">{round(item.cal * ratio)} kcal · P{round(item.p * ratio)} · G{round(item.g * ratio)} · L{round(item.l * ratio)}</p>; })()}
                           </div>
                         </li>
                       );
@@ -182,7 +185,9 @@ export default function CoachClientFile({ client, onBack }) {
   const avoidByMode = useMemo(() => Object.fromEntries(Object.values(file?.profile?.plan_modes_json || {}).map(mode => [mode.id, featuredAvoidLists(mode.plan || [], { preferences: recipePreferences, dateKey: planDateKey })])), [file?.profile?.plan_modes_json, recipePreferences, planDateKey]);
   const currentMode = file?.preferences?.current_mode_id || 'standard';
   const latestDaily = (file?.daily || []).find(row => row.mode_id === currentMode) || file?.daily?.[0];
-  const latestConsumed = consumedMacros(latestDaily);
+  const todayKey = localDateKey();
+  const todayDaily = (file?.daily || []).find(row => row.mode_id === currentMode && row.date_key === todayKey)
+    || (file?.daily || []).find(row => row.date_key === todayKey);
   // Calculateur côté coach : la journée d'aujourd'hui du client (ou son plan vierge).
   const calculatorData = useMemo(() => {
     const mode = Object.values(file?.profile?.plan_modes_json || {}).find(item => item.id === currentMode);
@@ -232,7 +237,9 @@ export default function CoachClientFile({ client, onBack }) {
 
       {!loading && file && tab === 'summary' && <div className="space-y-4">
         <AdherencePanel history={adherenceHistory} title="Assiduité du client" showEncouragement={false} />
-        <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"><p className="text-xs font-black uppercase tracking-widest text-slate-400">Aujourd’hui · {currentMode}</p><h2 className="mt-1 font-black text-slate-900">Consommé enregistré</h2><div className="mt-3"><MacroCards values={latestConsumed} /></div><p className="mt-2 text-xs text-slate-400">Dernière synchronisation : {formatDate(latestDaily?.updated_at)}</p></section>
+        {todayDaily
+          ? <div><p className="mb-2 px-1 text-xs font-black uppercase tracking-widest text-slate-400">Aujourd’hui · carte du jour</p><CoachDayCard row={todayDaily} target={targetForMode(todayDaily.mode_id)} /><p className="mt-2 px-1 text-xs text-slate-400">Dernière synchronisation : {formatDateTime(todayDaily.updated_at)}</p></div>
+          : <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"><p className="text-xs font-black uppercase tracking-widest text-slate-400">Aujourd’hui · {currentMode}</p><h2 className="mt-1 font-black text-slate-900">Rien de coché aujourd’hui</h2><p className="mt-1 text-sm text-slate-500">Le client n’a pas encore ouvert ou coché son Journal aujourd’hui.</p><p className="mt-2 text-xs text-slate-400">Dernière synchronisation : {formatDateTime(latestDaily?.updated_at)}</p></section>}
         <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"><h2 className="font-black text-slate-900">Point de départ</h2><div className="mt-3 grid grid-cols-2 gap-2 text-sm">{[
           ['Objectif', questionnaire.goal], ['Poids', questionnaire.weight ? `${questionnaire.weight} kg` : '—'],
           ['Taille', questionnaire.height ? `${questionnaire.height} cm` : '—'], ['Entraînements', questionnaire.trainingDays ? `${questionnaire.trainingDays}/semaine` : '—'],
