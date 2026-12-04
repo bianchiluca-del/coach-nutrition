@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { Fragment, useState, useEffect, useRef, useMemo } from 'react';
 import { BrowserMultiFormatReader } from '@zxing/browser';
 import { DecodeHintType, BarcodeFormat } from '@zxing/library';
 
@@ -16,7 +16,7 @@ import {
   Check, X, Send, RotateCcw, Loader2, Sparkles, ChevronDown, ChevronUp,
   Plus, Edit3, Trash2, ArrowRight, ArrowUp, ArrowDown, MessageCircle, AlertCircle, Brain,
   Repeat, CheckCircle2, LogOut, Mic, MicOff, Volume2, VolumeX,
-  NotebookPen, UtensilsCrossed, ChefHat, TrendingUp, Ruler, Settings
+  NotebookPen, UtensilsCrossed, ChefHat, TrendingUp, Ruler, Settings, CalendarDays
 } from 'lucide-react';
 import { supabase } from './lib/supabaseClient';
 import AccountSettings from './components/AccountSettings.jsx';
@@ -32,7 +32,7 @@ import DailyTipModal from './components/DailyTipModal.jsx';
 import { buildPreferences, featuredAvoidLists, mealMacros } from './lib/recipeEngine.js';
 import { buildAdherenceHistory, targetForPlan } from './lib/adherence.js';
 import { deleteFoodFavorite, favoriteToEntry, loadFoodFavorites, saveFoodFavorite } from './lib/foodFavorites';
-import { localDateKey } from './lib/date';
+import { localDateKey, longDayLabel, previousDateKeys, shortDayLabel } from './lib/date';
 import { transferModeConsumption } from './lib/modeCarryover';
 import { getProgressReport, getProspectPhase, getWeighInAction, getWeighInReminder } from './lib/prospectJourney';
 import { buildAiHealthContext, getHealthAdvisory, hasRelevantHealthContext } from './lib/healthContext';
@@ -40,6 +40,7 @@ import { validateAiAnalysis } from './lib/aiActionValidator';
 import {
   loadCloudSnapshot,
   loadDailyHistory,
+  loadDailyState,
   saveDailyStates,
   saveNutritionProfile,
   savePreferences,
@@ -3136,7 +3137,13 @@ export default function App({ session, accountProfileId, nutritionProfile, acces
   const currentProfile = user.profileId;
   const currentMode = user.modeId;
   const emptyUser = { plan: [], status: {}, insight: null, collapsed: {}, changesSinceAnalysis: 0, realQty: {} };
-  const userData = usersData[currentUserId] || usersData[DEFAULT_UID] || emptyUser;
+  // Journée passée en cours de complétion (null = aujourd'hui).
+  // { dateKey, uid, data, loading, dirty } — n'affecte jamais l'état du jour.
+  const [pastDay, setPastDay] = useState(null);
+  const pastDayActive = Boolean(pastDay && pastDay.uid === currentUserId && pastDay.data);
+  const userData = pastDayActive
+    ? pastDay.data
+    : (usersData[currentUserId] || usersData[DEFAULT_UID] || emptyUser);
   const plan = userData.plan;
   const status = userData.status;
   const insight = userData.insight;
@@ -3166,6 +3173,14 @@ export default function App({ session, accountProfileId, nutritionProfile, acces
   const healthAdvisory = nutritionProfile?.calibration_json?.healthAdvisory || getHealthAdvisory(questionnaire);
 
   const updateUserData = (userId, updates) => {
+    if (pastDayActive && userId === currentUserId) {
+      setPastDay(prev => {
+        if (!prev?.data) return prev;
+        const patch = typeof updates === 'function' ? updates(prev.data) : updates;
+        return { ...prev, data: { ...prev.data, ...patch }, dirty: true };
+      });
+      return;
+    }
     setUsersData(prev => ({
       ...prev,
       [userId]: { ...prev[userId], ...(typeof updates === 'function' ? updates(prev[userId]) : updates) }
@@ -3921,6 +3936,7 @@ export default function App({ session, accountProfileId, nutritionProfile, acces
   // Historique des journées pour le score d'assiduité (14 jours).
   const [historyRows, setHistoryRows] = useState([]);
   const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyVersion, setHistoryVersion] = useState(0);
   useEffect(() => {
     if (previewMode || !cloudReady || !session?.user?.id || !accountProfileId) return undefined;
     let cancelled = false;
@@ -3933,7 +3949,68 @@ export default function App({ session, accountProfileId, nutritionProfile, acces
       .catch(error => reportAppError(error, { area: 'sync', operation: 'daily_history' }))
       .finally(() => { if (!cancelled) setHistoryLoading(false); });
     return () => { cancelled = true; };
-  }, [previewMode, cloudReady, session?.user?.id, accountProfileId, journalDayKey]);
+  }, [previewMode, cloudReady, session?.user?.id, accountProfileId, journalDayKey, historyVersion]);
+
+  // ── Jours passés : le client peut revenir jusqu'à 7 jours en arrière pour
+  // cocher ou ajouter ce qu'il a mangé. On charge la ligne Supabase de ce jour
+  // (mode actuel) ou, s'il n'y en a pas, le plan de référence vierge.
+  const PAST_DAYS_LIMIT = 7;
+  const pastDayKeys = useMemo(() => previousDateKeys(journalDayKey, PAST_DAYS_LIMIT), [journalDayKey]);
+  const canEditPastDays = !previewMode && Boolean(session?.user?.id) && cloudReady;
+  const openPastDay = async (dateKey) => {
+    flushPastDaySave();
+    if (!canEditPastDays || dateKey === journalDayKey || !pastDayKeys.includes(dateKey)) { setPastDay(null); return; }
+    const uid = currentUserId;
+    setPastDay({ dateKey, uid, data: null, loading: true, dirty: false, error: '' });
+    try {
+      const row = await loadDailyState({ userId: session.user.id, profileId: USERS[uid].profileId, modeId: USERS[uid].modeId, dateKey });
+      const data = row ? {
+        plan: Array.isArray(row.plan_json) && row.plan_json.length ? row.plan_json : deepClone(USERS[uid].plan),
+        status: row.status_json || {},
+        insight: row.insight_json || null,
+        realQty: row.real_qty_json || {},
+        collapsed: row.collapsed_json || {},
+        changesSinceAnalysis: row.changes_since_analysis || 0,
+      } : { plan: deepClone(USERS[uid].plan), status: {}, insight: null, collapsed: {}, changesSinceAnalysis: 0, realQty: {} };
+      setPastDay(prev => (prev?.dateKey === dateKey && prev.uid === uid ? { ...prev, data, loading: false } : prev));
+    } catch (error) {
+      reportAppError(error, { area: 'sync', operation: 'past_day_load' });
+      setPastDay(prev => (prev?.dateKey === dateKey ? { ...prev, loading: false, error: 'Impossible de charger cette journée. Vérifie ta connexion.' } : prev));
+    }
+  };
+  // Sauvegarde de la journée passée (même table, autre date). La dernière
+  // modification en attente est envoyée tout de suite si on quitte la journée.
+  const pendingPastSaveRef = useRef(null);
+  const flushPastDaySave = async () => {
+    const pending = pendingPastSaveRef.current;
+    if (!pending || !session?.user?.id) return;
+    pendingPastSaveRef.current = null;
+    const { dateKey, uid, data } = pending;
+    setSyncState('saving');
+    try {
+      await saveDailyStates({ userId: session.user.id, dateKey, rows: [{ profileId: USERS[uid].profileId, modeId: USERS[uid].modeId, ...data }] });
+      setSyncState('synced');
+      setHistoryVersion(version => version + 1);
+    } catch (error) {
+      reportAppError(error, { area: 'sync', operation: 'past_day_save' });
+      setSyncState('offline');
+    }
+  };
+  const closePastDay = () => { flushPastDaySave(); setPastDay(null); };
+
+  // Minuit, changement de mode ou d'onglet : on revient sur aujourd'hui
+  // (les onglets Plan/Recettes travaillent toujours sur la journée en cours).
+  useEffect(() => {
+    if (pastDay && (pastDay.uid !== currentUserId || !pastDayKeys.includes(pastDay.dateKey) || activeSection !== 'journal')) closePastDay();
+  }, [currentUserId, pastDayKeys, activeSection]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (!pastDay?.dirty || !pastDay.data) return undefined;
+    pendingPastSaveRef.current = { dateKey: pastDay.dateKey, uid: pastDay.uid, data: pastDay.data };
+    setSyncState('saving');
+    const timer = setTimeout(flushPastDaySave, 900);
+    return () => clearTimeout(timer);
+  }, [pastDay?.data, pastDay?.dirty]); // eslint-disable-line react-hooks/exhaustive-deps
   const adherenceHistory = useMemo(() => {
     // Aujourd'hui : les données en direct de l'app (plus fraîches que le cloud).
     const liveToday = Object.entries(usersData)
@@ -4638,7 +4715,7 @@ export default function App({ session, accountProfileId, nutritionProfile, acces
               </span>
             </p>
             <h1 className="mt-1 font-display text-[28px] font-semibold leading-tight text-stone-900">Bonjour <span className="ck-gradient-text">{BASE_PROFILE[accountProfileId]?.name || ''}</span></h1>
-            <p className="text-[13px] text-stone-500">Mode {user.modeLabel} · ton journal du jour</p>
+            <p className="text-[13px] text-stone-500">Mode {user.modeLabel} · {pastDay ? `journal du ${longDayLabel(pastDay.dateKey)}` : 'ton journal du jour'}</p>
           </div>
           <div className="flex items-center gap-1">
             <button
@@ -4651,9 +4728,9 @@ export default function App({ session, accountProfileId, nutritionProfile, acces
               <LogOut size={14} />
               {signingOut ? '…' : previewMode ? 'Retour' : 'Déconnexion'}
             </button>
-            <button onClick={resetCurrentUser} aria-label="Réinitialiser la journée" className="flex h-11 w-11 items-center justify-center rounded-xl text-stone-400 active:bg-stone-100" title={`Réinitialiser ${user.name} · ${user.modeLabel}`}>
+            {!pastDay && <button onClick={resetCurrentUser} aria-label="Réinitialiser la journée" className="flex h-11 w-11 items-center justify-center rounded-xl text-stone-400 active:bg-stone-100" title={`Réinitialiser ${user.name} · ${user.modeLabel}`}>
               <RotateCcw size={16} />
-            </button>
+            </button>}
           </div>
         </div>
 
@@ -4692,7 +4769,37 @@ export default function App({ session, accountProfileId, nutritionProfile, acces
           </div>
         )}
 
-        {weighInAction && (
+        {/* Choix du jour : aujourd'hui ou un des 7 jours précédents */}
+        {canEditPastDays && (
+          <div className="mt-3 -mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1" role="tablist" aria-label="Choisir la journée">
+            {[journalDayKey, ...pastDayKeys].map(dateKey => {
+              const selected = (pastDay?.dateKey || journalDayKey) === dateKey;
+              return (
+                <button
+                  key={dateKey}
+                  type="button"
+                  role="tab"
+                  aria-selected={selected}
+                  onClick={() => (dateKey === journalDayKey ? closePastDay() : openPastDay(dateKey))}
+                  className={`min-h-10 shrink-0 rounded-full border px-3.5 text-xs font-bold transition active:scale-[0.97] ${selected ? 'border-stone-900 bg-stone-900 text-white' : 'border-stone-200 bg-white text-stone-600'}`}
+                >
+                  {shortDayLabel(dateKey, journalDayKey)}
+                </button>
+              );
+            })}
+          </div>
+        )}
+        {pastDay && (
+          <div className="mt-2 flex items-center gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-3">
+            <CalendarDays size={18} className="shrink-0 text-amber-700" />
+            <p className="min-w-0 flex-1 text-xs leading-relaxed text-amber-900">
+              Tu complètes <strong>{longDayLabel(pastDay.dateKey)}</strong> · mode {user.modeLabel}. Coche ce que tu as mangé ce jour-là, c’est enregistré automatiquement.
+            </p>
+            <button type="button" onClick={closePastDay} className="min-h-10 shrink-0 rounded-xl bg-amber-900 px-3 text-xs font-bold text-white">Aujourd’hui</button>
+          </div>
+        )}
+
+        {weighInAction && !pastDay && (
           <button
             type="button"
             onClick={() => {
@@ -4717,6 +4824,11 @@ export default function App({ session, accountProfileId, nutritionProfile, acces
         )}
 
         {/* RÉSUMÉ DU JOUR (compact) puis REPAS : l'action principale dès le 1er écran */}
+        {pastDay && !pastDayActive ? (
+          <div className="my-6 flex items-center justify-center gap-2 rounded-2xl border border-stone-200 bg-white p-8 text-sm text-stone-500">
+            {pastDay.loading ? <><Loader2 size={18} className="animate-spin" /> Chargement de la journée…</> : <span className="text-amber-700">{pastDay.error || 'Journée indisponible.'}</span>}
+          </div>
+        ) : (<Fragment key={pastDay?.dateKey || 'today'}>
         <DaySummaryBar consumed={consumed} target={target} remaining={remaining} />
         <div className="mb-4">
 
@@ -4844,9 +4956,10 @@ export default function App({ session, accountProfileId, nutritionProfile, acces
     
             
         </div>
+        </Fragment>)}
 
-        {/* DASHBOARD */}
-        <div className="bg-white rounded-3xl shadow-sm border border-stone-200 p-4 sm:p-6 mb-4">
+        {/* DASHBOARD (analyse IA) : uniquement pour la journée en cours */}
+        <div className="bg-white rounded-3xl shadow-sm border border-stone-200 p-4 sm:p-6 mb-4" style={pastDay ? { display: 'none' } : undefined}>
           <div className="mb-5">
             <h2 className="font-display text-xl font-semibold text-stone-900">
               Analyse de ta journée <span className="font-sans text-sm font-medium text-stone-500">· {user.modeLabel}</span>
