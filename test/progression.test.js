@@ -128,3 +128,15 @@ test('voix de Pépine : une voix féminine et naturelle est préférée à Thoma
   assert.equal(pickVoice(voices.filter(v => !v.name.startsWith('Audrey')), 'fr-fr').name, 'Amélie');
   assert.equal(pickVoice([{ name: 'Samantha', lang: 'en-US' }]), null);
 });
+
+import { existsSync } from 'node:fs';
+import { tourAudioScript, buildTourSteps } from '../src/lib/tourSteps.js';
+
+test('voix de Pépine : chaque étape de la visite a son enregistrement audio', () => {
+  for (const { audio } of tourAudioScript()) {
+    assert.ok(existsSync(new URL(`../public/audio/pepine/${audio}.mp3`, import.meta.url)), `audio manquant : ${audio} (lancer npm run voix:pepine)`);
+  }
+  for (const labels of [['lundi', 'mercredi', 'samedi'], ['lundi', 'samedi'], ['lundi', 'samedi (facultatif)']]) {
+    assert.ok(buildTourSteps({ weighInLabels: labels }).find(step => step.id === 'weigh').audio);
+  }
+});
