@@ -81,6 +81,16 @@ export function getWeightTrend(measurements = []) {
   };
 }
 
+// Jour de pesée prévu par le protocole (même règle que la carte « Pesée requise »).
+export function isWeighInDay(calibration = {}, dateKey) {
+  if (!dateKey) return false;
+  const [y, m, d] = dateKey.split('-').map(Number);
+  const date = new Date(y, m - 1, d, 12);
+  const phase = getProspectPhase(calibration, date);
+  const requiredDays = phase.id === 'stabilization' ? [1] : phase.weighInDays;
+  return requiredDays.includes(date.getDay());
+}
+
 export function getWeighInAction(calibration = {}, measurements = [], now = new Date()) {
   const phase = getProspectPhase(calibration, now);
   const requiredDays = phase.id === 'stabilization' ? [1] : phase.weighInDays;
