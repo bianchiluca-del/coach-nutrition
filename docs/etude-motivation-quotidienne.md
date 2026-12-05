@@ -1,6 +1,6 @@
 # Étude : donner envie d'ouvrir Coach Nutrition chaque jour
 
-_Décembre 2026 — base de la fonctionnalité « Parcours de Pépin »._
+_Décembre 2026 — base de la fonctionnalité « Parcours de Pépine »._
 
 ## Ce que montrent les données
 
@@ -20,7 +20,7 @@ _Décembre 2026 — base de la fonctionnalité « Parcours de Pépin »._
 - **Série 🔥** : un jour compte dès qu'un aliment est coché ou qu'une pesée est notée.
 - **Jokers 🛡️** : 1 joker par tranche de 7 jours actifs, 2 maximum, consommés automatiquement.
 - **XP et niveaux** : +10 journée, +5 par repas suivi, +15 si score ≥ 70 (+10 dès 85), +15 pesée, +10 si les 3 quêtes sont faites. Chaque niveau demande un peu plus d'XP (100, 150, 200…).
-- **Pépin** : mascotte originale (une graine) qui avance d'une étape par niveau et change d'allure à chaque monde (5 mondes de 5 niveaux).
+- **Pépine** : mascotte originale (une graine) qui avance d'une étape par niveau et change d'allure à chaque monde (5 mondes de 5 niveaux).
 - **3 quêtes du jour** : premier aliment, 2 repas suivis, puis pesée (jour de pesée) ou score de 70.
 - **Badges de régularité** : 3, 7, 14, 30, 66 et 100 jours.
 - **Célébrations** : nouveau niveau et journée complète, une seule fois par événement.

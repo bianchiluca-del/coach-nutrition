@@ -116,7 +116,7 @@ test('garde-fou : la journée en cours ne compte jamais', () => {
 
 import { pickVoice } from '../src/lib/voice.js';
 
-test('voix de Pépin : une voix féminine et naturelle est préférée à Thomas', () => {
+test('voix de Pépine : une voix féminine et naturelle est préférée à Thomas', () => {
   const voices = [
     { name: 'Thomas', lang: 'fr-FR', localService: true },
     { name: 'Amélie', lang: 'fr-CA', localService: true },

@@ -1,4 +1,4 @@
-// Pépin : petite graine qui grandit avec la régularité du client.
+// Pépine : petite graine qui grandit avec la régularité du client.
 // stage 0 = graine, 1 = première feuille, 2 = deux feuilles, 3 = bandeau d'athlète, 4 = médaille.
 // mood : 'happy' (journée validée), 'idle' (en attente), 'sleepy' (rien encore aujourd'hui).
 export default function Mascot({ stage = 0, mood = 'happy', size = 64, className = '', bounce = false }) {
@@ -10,7 +10,7 @@ export default function Mascot({ stage = 0, mood = 'happy', size = 64, className
       height={size * 1.1}
       className={`${bounce ? 'pepin-bounce' : ''} ${className}`}
       role="img"
-      aria-label={`Pépin, ta mascotte, stade ${stage + 1}`}
+      aria-label={`Pépine, ta mascotte, stade ${stage + 1}`}
     >
       <defs>
         <linearGradient id="pepin-body" x1="0" y1="0" x2="0" y2="1">

@@ -170,7 +170,7 @@ html.cockpit .ck-glow::before { content: ''; position: absolute; inset: -1px; bo
 .ck-scan { position: absolute; left: 0; right: 0; top: 0; height: 40%; pointer-events: none; background: linear-gradient(180deg, transparent, rgba(92,255,200,.2), transparent); mix-blend-mode: screen; animation: ck-scan 3.6s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .ck-scan, .ck-live { animation: none; } }
 
-/* Parcours : mascotte Pépin et célébrations */
+/* Parcours : mascotte Pépine et célébrations */
 @keyframes pepin-bounce { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
 @keyframes pepin-pop { 0% { transform: scale(.7); opacity: 0; } 60% { transform: scale(1.04); opacity: 1; } 100% { transform: scale(1); } }
 @keyframes tour-in { from { transform: translateY(12px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }

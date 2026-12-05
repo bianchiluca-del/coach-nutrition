@@ -216,7 +216,7 @@ export function streakMessage(progression) {
   const { streak, todayDone, jokers, today } = progression;
   if (!todayDone && streak > 0) return `Coche un aliment aujourd’hui pour passer à ${streak + 1} jour${streak + 1 > 1 ? 's' : ''}.`;
   if (!todayDone) return 'Coche ton premier aliment : ta série démarre aujourd’hui.';
-  if (today.quests.every(quest => quest.done)) return 'Journée complète. Reviens demain pour faire avancer Pépin.';
+  if (today.quests.every(quest => quest.done)) return 'Journée complète. Reviens demain pour faire avancer Pépine.';
   if (jokers > 0 && streak >= 7) return `${jokers} joker${jokers > 1 ? 's' : ''} en réserve : un oubli ne cassera pas ta série.`;
   return 'Série validée pour aujourd’hui. Termine tes quêtes pour un bonus.';
 }

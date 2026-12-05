@@ -8,7 +8,7 @@ self.addEventListener('push', event => {
   try { message = event.data ? event.data.json() : {}; } catch { message = { body: event.data && event.data.text() }; }
   const title = message.title || 'Coach Nutrition';
   event.waitUntil(self.registration.showNotification(title, {
-    body: message.body || 'Pépin t’attend dans l’app.',
+    body: message.body || 'Pépine t’attend dans l’app.',
     icon: 'icons/icon-192.png',
     badge: 'icons/icon-192.png',
     tag: message.tag || 'coach-nutrition',
