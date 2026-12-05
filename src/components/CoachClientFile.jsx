@@ -9,6 +9,7 @@ import AdherencePanel from './AdherencePanel.jsx';
 import RecipeCalculator from './RecipeCalculator.jsx';
 import SupplementsCard from './SupplementsCard.jsx';
 import { buildAdherenceHistory, dayAdherence, targetForPlan } from '../lib/adherence.js';
+import { lowIntakePattern } from '../lib/wellbeing.js';
 import { buildCoachDayView } from '../lib/coachDayView.js';
 
 const formatDate = value => {
@@ -237,6 +238,7 @@ export default function CoachClientFile({ client, onBack }) {
 
       {!loading && file && tab === 'summary' && <div className="space-y-4">
         <AdherencePanel history={adherenceHistory} title="Assiduité du client" showEncouragement={false} />
+        {lowIntakePattern(adherenceHistory?.series).flagged && <section className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm leading-relaxed text-amber-950" role="alert"><p className="font-black">À surveiller : apports nettement sous le plan</p><p className="mt-1 text-xs">{lowIntakePattern(adherenceHistory?.series).lowDays} des 5 derniers jours notés sont sous 70 % des calories prévues. Peut-être des oublis de saisie, peut-être une restriction volontaire : un échange bienveillant avec le client est recommandé. Le client voit un message neutre l’invitant à t’en parler.</p></section>}
         {todayDaily
           ? <div><p className="mb-2 px-1 text-xs font-black uppercase tracking-widest text-slate-400">Aujourd’hui · carte du jour</p><CoachDayCard row={todayDaily} target={targetForMode(todayDaily.mode_id)} /><p className="mt-2 px-1 text-xs text-slate-400">Dernière synchronisation : {formatDateTime(todayDaily.updated_at)}</p></div>
           : <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"><p className="text-xs font-black uppercase tracking-widest text-slate-400">Aujourd’hui · {currentMode}</p><h2 className="mt-1 font-black text-slate-900">Rien de coché aujourd’hui</h2><p className="mt-1 text-sm text-slate-500">Le client n’a pas encore ouvert ou coché son Journal aujourd’hui.</p><p className="mt-2 text-xs text-slate-400">Dernière synchronisation : {formatDateTime(latestDaily?.updated_at)}</p></section>}

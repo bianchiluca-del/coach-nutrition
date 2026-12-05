@@ -1,166 +1,317 @@
-import { useState } from 'react';
-import { ArrowLeft, ArrowRight, BarChart3, Camera, Check, Flame, NotebookPen, Plus, Repeat, Ruler, Scale, Sparkles, X } from 'lucide-react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { ArrowLeft, ArrowRight, Hand, Volume2, VolumeX, X } from 'lucide-react';
 import Mascot from './Mascot.jsx';
 
-// Mini démonstration : le client essaie lui-même le geste principal de l'app.
-function TapDemo() {
-  const [state, setState] = useState(null);
-  const next = () => setState(current => (current === null ? 'done' : current === 'done' ? 'skip' : null));
-  const label = state === 'done' ? 'Mangé ✓ — compté dans ta journée' : state === 'skip' ? 'Pas pris ✗ — non compté' : 'Pas encore coché';
-  return (
-    <div className="mt-4 rounded-2xl border border-stone-200 bg-stone-50 p-3">
-      <p className="mb-2 text-[11px] font-bold uppercase tracking-[0.14em] text-stone-500">Essaie : touche la ligne</p>
-      <div
-        role="button"
-        tabIndex={0}
-        onClick={next}
-        onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); next(); } }}
-        className={`flex cursor-pointer items-center gap-2.5 rounded-lg border p-3 transition-all ${state === 'done' ? 'border-emerald-200 bg-emerald-50' : state === 'skip' ? 'border-stone-200 bg-stone-50 opacity-60' : 'border-stone-100 bg-white'}`}
-      >
-        <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded ${state === 'done' ? 'bg-emerald-500 text-white' : state === 'skip' ? 'bg-slate-400 text-white' : 'border-2 border-slate-300'}`}>
-          {state === 'done' && <Check size={14} />}{state === 'skip' && <X size={14} />}
-        </span>
-        <div className="min-w-0 flex-1">
-          <p className={`text-sm font-medium ${state === 'skip' ? 'line-through text-slate-500' : 'text-slate-800'}`}>Flocons d’avoine <span className="font-normal text-slate-500">· 60 g</span></p>
-          <p className="mt-0.5 font-mono text-[11px] text-slate-500">229 kcal · P8 · G38 · L4</p>
-        </div>
-      </div>
-      <p className="mt-2 text-xs font-semibold text-stone-600">{label}</p>
-    </div>
-  );
-}
+// ---------------------------------------------------------------------------
+// Visite guidée : Pépin se déplace dans la VRAIE interface, met en lumière
+// l'élément dont il parle et explique quoi / pourquoi / comment.
+// Voix : synthèse vocale du téléphone (gratuite, aucun token, rien envoyé).
+// ---------------------------------------------------------------------------
 
-function Row({ icon: Icon, title, children }) {
-  return (
-    <div className="flex gap-3 rounded-2xl border border-stone-200 bg-stone-50 p-3">
-      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white text-emerald-600"><Icon size={18} /></span>
-      <div><p className="text-sm font-bold text-stone-900">{title}</p><p className="mt-0.5 text-[13px] leading-relaxed text-stone-600">{children}</p></div>
-    </div>
-  );
-}
-
+const VOICE_KEY = 'coach-nutrition:tour-voice';
+const MINT = '#5cffc8';
 const joinFr = list => (list.length <= 1 ? list.join('') : `${list.slice(0, -1).join(', ')} et ${list.at(-1)}`);
 
-function buildSteps({ firstName, modes = [], weighInLabels = ['lundi', 'mercredi', 'samedi'] }) {
+export function buildTourSteps({ firstName, modes = [], weighInLabels = ['lundi', 'mercredi', 'samedi'] } = {}) {
   const weighDays = joinFr(weighInLabels);
-  const steps = [
+  return [
     {
-      id: 'welcome',
-      kicker: 'Bienvenue',
-      title: firstName ? `${firstName}, ton plan est prêt` : 'Ton plan est prêt',
-      body: <>
-        <p className="text-sm leading-relaxed text-stone-600">En une minute, tu sais exactement quoi faire chaque jour. Le principe tient en une phrase :</p>
-        <p className="mt-3 rounded-2xl bg-stone-50 p-4 text-base font-semibold leading-snug text-stone-900">Tu manges, tu coches. L’app calcule le reste.</p>
-        <div className="mt-4 flex justify-center"><Mascot stage={0} mood="happy" size={84} bounce /></div>
-        <p className="mt-2 text-center text-xs text-stone-500">Voici Pépin. Il grandit avec ta régularité.</p>
-      </>,
+      id: 'hello',
+      title: firstName ? `Salut ${firstName}, moi c’est Pépin !` : 'Salut, moi c’est Pépin !',
+      what: 'Je suis ton guide. Je vais te montrer où se trouve chaque chose, à quoi elle sert et comment l’utiliser.',
+      how: 'Ça prend une minute. Tu peux couper ma voix avec le haut-parleur.',
     },
     {
-      id: 'journal',
-      kicker: 'Étape 1 · Le Journal',
-      title: 'Ta journée, repas par repas',
-      body: <>
-        <p className="text-sm leading-relaxed text-stone-600">L’onglet <strong>Journal</strong> <NotebookPen size={14} className="inline -mt-0.5" /> affiche ton plan du jour. Chaque carte est un repas avec les aliments et les quantités prévus pour toi.</p>
-        <p className="mt-3 text-sm leading-relaxed text-stone-600">Le compteur en haut montre ce que tu as déjà mangé et ce qu’il te reste pour la journée. Il repart à zéro chaque nuit à minuit.</p>
-      </>,
+      id: 'summary', target: '[data-tour="summary"]',
+      title: 'Ici : ton compteur du jour',
+      what: 'Ce que tu as déjà mangé, et ce qu’il te reste pour la journée.',
+      why: 'Tu sais en un coup d’œil où tu en es, sans rien calculer.',
+      how: 'Il se remplit tout seul quand tu coches tes aliments, et repart à zéro à minuit.',
     },
     {
-      id: 'tap',
-      kicker: 'Étape 2 · Le geste clé',
-      title: 'Coche ce que tu manges',
-      body: <>
-        <p className="text-sm leading-relaxed text-stone-600">1 toucher = <strong>mangé</strong>. 2 touchers = <strong>pas pris</strong>. 3 touchers = annulé. Le bouton <strong>Tout valider</strong> coche un repas entier d’un coup.</p>
-        <TapDemo />
-        <p className="mt-3 text-[13px] leading-relaxed text-stone-600">Tu as mangé une autre quantité ? Une fois coché, corrige le grammage dans la case <strong>Réel</strong>.</p>
-      </>,
+      id: 'meal', target: '[data-tour="meal"]',
+      title: 'Ici : tes repas',
+      what: 'Chaque carte est un repas, avec les aliments et les quantités prévus pour toi.',
+      why: 'Ton plan est calculé pour ton objectif : il suffit de le suivre.',
+      how: 'Touche le titre d’un repas pour l’ouvrir ou le fermer.',
     },
     {
-      id: 'change',
-      kicker: 'Étape 3 · Ta vraie vie',
-      title: 'Tu as mangé autre chose ? Pas de souci',
-      body: <div className="space-y-2">
-        <Row icon={Repeat} title="Changer">Remplace un aliment par un équivalent (poulet → poisson, riz → pâtes…). Les macros sont recalculées.</Row>
-        <Row icon={Plus} title="Ajouter un aliment hors plan">Un extra, un resto, un café au lait : ajoute-le pour qu’il soit compté.</Row>
-        <Row icon={Camera} title="Scanner">Scanne le code-barres d’un produit emballé.</Row>
-      </div>,
+      id: 'item', target: '[data-tour="meal"] [data-tour="item"]', action: 'tap',
+      title: 'À toi ! Touche cet aliment',
+      what: 'C’est LE geste de l’app : tu as mangé un aliment, tu le coches.',
+      why: 'C’est ce qui remplit ton compteur et fait avancer ta série.',
+      how: '1 toucher = mangé. 2 = pas pris. 3 = on annule. Essaie maintenant.',
+    },
+    {
+      id: 'item-done', target: '[data-tour="meal"] [data-tour="item"]',
+      title: 'Bravo, c’est aussi simple que ça',
+      what: 'L’aliment est compté dans ta journée.',
+      how: 'Pas encore mangé ? Touche-le encore 2 fois pour revenir à zéro. Autre quantité ? Corrige le grammage dans la case « Réel ».',
+    },
+    {
+      id: 'validate', target: '[data-tour="meal"] [data-tour="validate"]',
+      title: 'Ici : « Tout valider »',
+      what: 'Coche d’un coup tous les aliments du repas.',
+      why: 'Tu as mangé exactement le plan ? Un seul toucher suffit.',
+      how: 'Touche-le juste après ton repas.',
+    },
+    {
+      id: 'swap', target: '[data-tour="meal"] [data-tour="swap"]',
+      title: 'Ici : « Changer »',
+      what: 'Remplace un aliment par un équivalent : poulet par poisson, riz par pâtes…',
+      why: 'Ton plan s’adapte à ton frigo et à tes envies, pas l’inverse.',
+      how: 'Touche « Changer », puis choisis l’aliment : les quantités sont recalculées.',
+    },
+    {
+      id: 'add', target: '[data-tour="meal"] [data-tour="add"]',
+      title: 'Ici : un aliment hors plan',
+      what: 'Un café au lait, un resto, un extra : tu l’ajoutes ici. Il y a aussi un scanner de code-barres.',
+      why: 'Ce qui n’est pas noté n’est pas compté. Pas de jugement : on note, c’est tout.',
+      how: 'Touche ce bouton, puis cherche l’aliment ou scanne le produit.',
+    },
+    ...(modes.length > 1 ? [{
+      id: 'modes', target: '[data-tour="modes"]',
+      title: 'Ici : ton mode du jour',
+      what: `Tu as plusieurs plans : ${modes.join(', ')}.`,
+      why: 'Un jour d’entraînement demande plus d’énergie qu’un jour de repos.',
+      how: 'Chaque matin, choisis le bon mode. Si tu changes en cours de journée, ce que tu as mangé est gardé.',
+    }] : []),
+    {
+      id: 'weigh', target: '[data-tour="weigh"]', fallback: '[data-tour="nav-mesures"]',
+      title: 'Les pesées',
+      what: `En ce moment, tu te pèses le ${weighDays}. Ces jours-là, une carte « Pesée requise » apparaît dans le Journal.`,
+      why: 'Ton plan s’ajuste sur la tendance de plusieurs pesées, jamais sur une seule.',
+      how: 'Au réveil, à jeun, après les toilettes. Tu notes le poids dans l’onglet Mesures.',
+    },
+    {
+      id: 'journey', target: '[data-tour="journey"]',
+      title: 'Ici : mon parcours',
+      what: 'Ta série de jours, tes quêtes du jour et le chemin que je parcours avec toi.',
+      why: 'La régularité compte plus que la perfection. Un aliment coché suffit pour garder ta série.',
+      how: 'Touche la carte pour voir le chemin et tes badges.',
+    },
+    {
+      id: 'analyze', target: '[data-tour="analyze"]',
+      title: 'Ici : le bilan IA',
+      what: 'Une analyse de ta journée, avec des conseils pour ajuster.',
+      why: 'Utile quand tu veux un avis, mais c’est facultatif.',
+      how: 'Touche « Analyser » le soir. Ça utilise des crédits IA.',
+    },
+    {
+      id: 'suivi', target: '[data-tour="nav-suivi"]',
+      title: 'En bas : le Suivi',
+      what: 'Ton score d’assiduité sur 14 jours.',
+      why: 'Il monte quand tu suis ton plan : ni trop, ni trop peu.',
+      how: 'Jettes-y un œil une fois par semaine.',
+    },
+    {
+      id: 'help', target: '[data-tour="help"]',
+      title: 'Et si tu oublies…',
+      what: 'Ce point d’interrogation relance cette visite quand tu veux.',
+      how: 'Ta routine : le matin, choisis ton mode. Après chaque repas, coche. Le soir, regarde ce qu’il te reste. À demain !',
     },
   ];
-  if (modes.length > 1) {
-    steps.push({
-      id: 'modes',
-      kicker: 'Étape 4 · Ton mode du jour',
-      title: 'Choisis le bon plan chaque matin',
-      body: <>
-        <p className="text-sm leading-relaxed text-stone-600">En haut du Journal, tu as plusieurs modes : <strong>{modes.join(' · ')}</strong>.</p>
-        <p className="mt-3 text-sm leading-relaxed text-stone-600">Les jours d’entraînement, choisis le mode prévu pour l’entraînement ; les autres jours, le mode standard. Si tu changes en cours de journée, ce que tu as déjà mangé est conservé.</p>
-      </>,
-    });
-  }
-  steps.push(
-    {
-      id: 'weigh',
-      kicker: `Étape ${modes.length > 1 ? 5 : 4} · Les pesées`,
-      title: `Tes pesées : ${weighDays}`,
-      body: <>
-        <p className="text-sm leading-relaxed text-stone-600">En ce moment, c’est le <strong>{weighDays}</strong>{weighInLabels.length > 1 ? ' (le rythme s’allège ensuite)' : ''}. Ces matins-là, une carte <strong>Pesée requise</strong> apparaît. Pèse-toi au réveil, à jeun, après les toilettes, puis note le poids dans <strong>Mesures</strong> <Ruler size={14} className="inline -mt-0.5" />.</p>
-        <div className="mt-3"><Row icon={Scale} title="Pourquoi c’est important">Ton plan s’ajuste sur la tendance de plusieurs pesées, jamais sur une seule valeur. Sans pesée, impossible d’ajuster.</Row></div>
-      </>,
-    },
-    {
-      id: 'ai',
-      kicker: 'En option',
-      title: 'Le bilan IA et le Suivi',
-      body: <div className="space-y-2">
-        <Row icon={Sparkles} title="Bilan IA (facultatif)">En bas du Journal, « Analyser » donne un avis sur ta journée et propose des ajustements. Il utilise des crédits IA.</Row>
-        <Row icon={BarChart3} title="Suivi">Ton score d’assiduité sur 14 jours : il monte quand tu suis ton plan, ni trop, ni trop peu.</Row>
-      </div>,
-    },
-    {
-      id: 'routine',
-      kicker: 'Ta routine',
-      title: '3 gestes par jour, c’est tout',
-      body: <>
-        <ol className="space-y-2 text-sm text-stone-700">
-          <li className="flex gap-3 rounded-2xl bg-stone-50 p-3"><span className="font-bold text-emerald-600">1</span><span><strong>Le matin</strong> : ouvre l’app, choisis ton mode, pèse-toi si c’est un jour de pesée.</span></li>
-          <li className="flex gap-3 rounded-2xl bg-stone-50 p-3"><span className="font-bold text-emerald-600">2</span><span><strong>Après chaque repas</strong> : coche ce que tu as mangé (10 secondes).</span></li>
-          <li className="flex gap-3 rounded-2xl bg-stone-50 p-3"><span className="font-bold text-emerald-600">3</span><span><strong>Le soir</strong> : regarde ce qu’il te reste et complète tes quêtes.</span></li>
-        </ol>
-        <p className="mt-3 flex items-center gap-2 text-[13px] leading-relaxed text-stone-600"><Flame size={16} className="shrink-0 text-orange-500" /> Chaque jour où tu coches au moins un aliment fait avancer ta série et Pépin.</p>
-        <p className="mt-2 text-xs text-stone-500">Tu peux revoir ce tutoriel à tout moment dans Réglages.</p>
-      </>,
-    },
-  );
-  return steps;
 }
 
-export default function GuidedTour({ open, onClose, firstName, modes, weighInLabels }) {
+// --- Voix (celle du téléphone) ---------------------------------------------
+export const voiceSupported = () => typeof window !== 'undefined' && 'speechSynthesis' in window && typeof window.SpeechSynthesisUtterance !== 'undefined';
+function pickFrenchVoice() {
+  const voices = window.speechSynthesis.getVoices() || [];
+  const french = voices.filter(voice => /^fr([-_]|$)/i.test(voice.lang));
+  const lang = (navigator.language || '').toLowerCase();
+  const region = lang.startsWith('fr-ca') ? /fr[-_]ca/i : /fr[-_]fr/i;
+  return french.find(voice => /premium|enhanced|amélie|amelie|thomas|google/i.test(voice.name) && region.test(voice.lang))
+    || french.find(voice => region.test(voice.lang))
+    || french[0]
+    || null;
+}
+function speak(text) {
+  if (!voiceSupported()) return;
+  window.speechSynthesis.cancel();
+  const utterance = new window.SpeechSynthesisUtterance(text);
+  const voice = pickFrenchVoice();
+  if (voice) utterance.voice = voice;
+  utterance.lang = voice?.lang || 'fr-FR';
+  utterance.rate = 1.04;
+  utterance.pitch = 1.15;
+  window.speechSynthesis.speak(utterance);
+}
+const stopVoice = () => { if (voiceSupported()) window.speechSynthesis.cancel(); };
+const spokenText = step => [step.title, step.what, step.why && `Pourquoi ? ${step.why}`, step.how && `Comment ? ${step.how}`]
+  .filter(Boolean).join(' ').replace(/[«»]/g, '').replace(/1 toucher/g, 'un toucher');
+
+const isVisible = element => {
+  if (!element) return false;
+  const box = element.getBoundingClientRect();
+  return box.width > 0 && box.height > 0;
+};
+function findTarget(step) {
+  if (!step?.target) return null;
+  const main = document.querySelector(step.target);
+  if (isVisible(main)) return main;
+  const fallback = step.fallback ? document.querySelector(step.fallback) : null;
+  return isVisible(fallback) ? fallback : null;
+}
+
+export default function GuidedTour({ open, onClose, firstName, modes, weighInLabels, onBeforeStart, stage = 0 }) {
+  const modesKey = (modes || []).join('|');
+  const weighKey = (weighInLabels || []).join('|');
+  const steps = useMemo(() => buildTourSteps({ firstName, modes, weighInLabels }), [firstName, modesKey, weighKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const [index, setIndex] = useState(0);
-  if (!open) return null;
-  const steps = buildSteps({ firstName, modes, weighInLabels });
+  const [rect, setRect] = useState(null);
+  const [voiceOn, setVoiceOn] = useState(() => { try { return localStorage.getItem(VOICE_KEY) !== 'off'; } catch { return true; } });
+  const [started, setStarted] = useState(false);
+  const [viewport, setViewport] = useState(() => ({ w: typeof window !== 'undefined' ? window.innerWidth : 390, h: typeof window !== 'undefined' ? window.innerHeight : 800 }));
+  const targetRef = useRef(null);
+  const bubbleRef = useRef(null);
+  const [bubbleH, setBubbleH] = useState(240);
   const step = steps[Math.min(index, steps.length - 1)];
   const last = index >= steps.length - 1;
-  const finish = () => { setIndex(0); onClose(); };
+
+  // Chaque ouverture repart du début, sur le Journal.
+  useEffect(() => {
+    if (!open) return;
+    setIndex(0); setStarted(false); setRect(null);
+    onBeforeStart?.();
+  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => stopVoice(), []);
+
+  // Une étape dont l'élément n'est pas à l'écran (ex. un seul mode) est sautée.
+  const go = useCallback(direction => {
+    setIndex(current => {
+      let candidate = Math.max(0, Math.min(steps.length - 1, current + direction));
+      while (candidate > 0 && candidate < steps.length - 1 && steps[candidate].target && !findTarget(steps[candidate])) candidate += direction;
+      return Math.max(0, Math.min(steps.length - 1, candidate));
+    });
+  }, [steps]);
+
+  const measure = useCallback(() => {
+    setViewport({ w: window.innerWidth, h: window.innerHeight });
+    const element = targetRef.current;
+    if (!isVisible(element)) { setRect(null); return; }
+    const box = element.getBoundingClientRect();
+    setRect({ top: box.top, left: box.left, width: box.width, height: box.height });
+  }, []);
+
+  // Pépin « marche » jusqu'à l'élément : défilement doux, puis mesure.
+  useLayoutEffect(() => {
+    if (!open) return undefined;
+    const element = findTarget(step);
+    targetRef.current = element;
+    if (!element) { setRect(null); return undefined; }
+    element.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    const timers = [60, 320, 650, 1000].map(delay => setTimeout(measure, delay));
+    window.addEventListener('resize', measure);
+    window.addEventListener('scroll', measure, true);
+    return () => { timers.forEach(clearTimeout); window.removeEventListener('resize', measure); window.removeEventListener('scroll', measure, true); };
+  }, [open, step.id, measure]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Hauteur réelle de la bulle : elle ne doit jamais sortir de l'écran.
+  useLayoutEffect(() => {
+    if (open && bubbleRef.current) setBubbleH(bubbleRef.current.offsetHeight || 240);
+  });
+
+  // La voix démarre après un toucher (obligatoire sur iPhone).
+  useEffect(() => {
+    if (!open || !started) return;
+    if (voiceOn) speak(spokenText(step)); else stopVoice();
+  }, [open, started, step.id, voiceOn]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Étape interactive : on avance quand l'utilisateur touche vraiment l'élément.
+  useEffect(() => {
+    if (!open || step.action !== 'tap' || !targetRef.current) return undefined;
+    const element = targetRef.current;
+    let timer;
+    const onTap = () => { timer = setTimeout(() => go(1), 450); };
+    element.addEventListener('click', onTap, { once: true });
+    return () => { element.removeEventListener('click', onTap); clearTimeout(timer); };
+  }, [open, step.id, Boolean(rect)]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (!open) return null;
+
+  const finish = () => { stopVoice(); onClose(); };
+  const toggleVoice = () => {
+    const value = !voiceOn;
+    setVoiceOn(value);
+    try { localStorage.setItem(VOICE_KEY, value ? 'on' : 'off'); } catch { /* stockage indisponible */ }
+  };
+  const begin = () => { setStarted(true); go(1); };
+
+  const { w: viewportW, h: viewportH } = viewport;
+  const pad = 8;
+  const hole = rect ? {
+    top: Math.max(4, rect.top - pad),
+    left: Math.max(4, rect.left - pad),
+    width: Math.min(viewportW - 8, rect.width + pad * 2),
+    height: Math.min(viewportH * 0.55, rect.height + pad * 2),
+  } : null;
+
+  // La bulle se place du côté où il y a le plus de place.
+  const below = hole ? hole.top + hole.height / 2 < viewportH / 2 : false;
+  const bubbleStyle = !hole
+    ? { top: '52%', left: '50%', transform: 'translate(-50%, -30%)' }
+    : below
+      ? { top: Math.max(8, Math.min(hole.top + hole.height + 64, viewportH - bubbleH - 12)), left: '50%', transform: 'translateX(-50%)' }
+      : { top: Math.max(8, Math.min(hole.top - 64 - bubbleH, viewportH - bubbleH - 12)), left: '50%', transform: 'translateX(-50%)' };
+  const pepinSize = hole ? 58 : 96;
+  const pepinLeft = hole ? Math.min(viewportW - pepinSize - 8, Math.max(8, hole.left + hole.width - pepinSize - 12)) : viewportW / 2 - pepinSize / 2;
+  const pepinStyle = !hole
+    ? { top: Math.max(16, viewportH * 0.52 - 250), left: pepinLeft }
+    : below
+      ? { top: hole.top + hole.height + 2, left: pepinLeft }
+      : { top: Math.max(4, hole.top - pepinSize * 1.1 - 2), left: pepinLeft };
+
+  const allowTap = step.action === 'tap';
+  const blockers = hole ? [
+    { top: 0, left: 0, right: 0, height: hole.top },
+    { top: hole.top + hole.height, left: 0, right: 0, bottom: 0 },
+    { top: hole.top, left: 0, width: hole.left, height: hole.height },
+    { top: hole.top, left: hole.left + hole.width, right: 0, height: hole.height },
+  ] : [{ top: 0, left: 0, right: 0, bottom: 0 }];
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-end justify-center bg-stone-950/70 sm:items-center" role="dialog" aria-modal="true" aria-labelledby="tour-title">
-      <div className="flex max-h-[94vh] w-full max-w-md flex-col rounded-t-3xl bg-white shadow-2xl sm:rounded-3xl">
-        <div className="flex items-center justify-between gap-3 px-5 pt-4">
-          <div className="flex gap-1.5" aria-hidden="true">
-            {steps.map((item, dot) => <span key={item.id} className={`h-1.5 rounded-full transition-all ${dot === index ? 'w-6 bg-emerald-500' : dot < index ? 'w-1.5 bg-emerald-300' : 'w-1.5 bg-stone-200'}`} />)}
+    <div className="pointer-events-none fixed inset-0 z-[100]" role="dialog" aria-modal="true" aria-labelledby="tour-title" aria-describedby="tour-text">
+      {/* Assombrissement autour de la cible ; il bloque les touchers ailleurs. */}
+      {blockers.map((style, key) => <div key={key} className="pointer-events-auto absolute bg-stone-950/75 transition-all duration-300" style={style} />)}
+      {/* La cible n'est touchable que pendant l'étape « À toi ». */}
+      {hole && !allowTap && <div className="pointer-events-auto absolute" style={hole} />}
+      {hole && (
+        <div className="pointer-events-none absolute rounded-2xl transition-all duration-300" style={{ ...hole, boxShadow: `0 0 0 3px ${MINT}, 0 0 26px 6px rgba(92,255,200,0.5)` }}>
+          {allowTap && <span className="absolute -right-2 -top-3 flex h-8 w-8 animate-bounce items-center justify-center rounded-full bg-white text-stone-900 shadow-lg"><Hand size={16} /></span>}
+        </div>
+      )}
+
+      {/* Pépin se déplace d'un élément à l'autre */}
+      <div className="pointer-events-none absolute transition-all duration-500 ease-out" style={pepinStyle}>
+        <Mascot stage={stage} mood="happy" size={pepinSize} bounce />
+      </div>
+
+      {/* Bulle d'explication */}
+      {/* Le conteneur porte la position ; l'intérieur porte l'animation (sinon les deux « transform » se marchent dessus). */}
+      <div ref={bubbleRef} className="pointer-events-auto absolute w-[min(92vw,380px)] transition-all duration-300" style={bubbleStyle}>
+      <div key={step.id} className="tour-in rounded-3xl bg-white p-4 shadow-2xl">
+        <div className="flex items-start justify-between gap-2">
+          <h2 id="tour-title" className="pt-1 text-[17px] font-bold leading-snug text-stone-900">{step.title}</h2>
+          <div className="-mr-2 -mt-1 flex shrink-0">
+            {voiceSupported() && <button type="button" onClick={toggleVoice} aria-label={voiceOn ? 'Couper la voix de Pépin' : 'Activer la voix de Pépin'} className="flex h-10 w-10 items-center justify-center rounded-full text-stone-500">{voiceOn ? <Volume2 size={18} /> : <VolumeX size={18} />}</button>}
+            <button type="button" onClick={finish} aria-label="Fermer la visite" className="flex h-10 w-10 items-center justify-center rounded-full text-stone-400"><X size={18} /></button>
           </div>
-          {!last && <button type="button" onClick={finish} className="min-h-11 px-2 text-xs font-semibold text-stone-500">Passer</button>}
         </div>
-        <div key={step.id} className="tour-in flex-1 overflow-y-auto px-5 pb-2 pt-3">
-          <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-emerald-600">{step.kicker}</p>
-          <h2 id="tour-title" className="mt-1 text-[22px] font-bold leading-tight text-stone-900">{step.title}</h2>
-          <div className="mt-3">{step.body}</div>
+        <div id="tour-text" className="mt-1 space-y-1.5 text-[13.5px] leading-relaxed text-stone-600">
+          <p>{step.what}</p>
+          {step.why && <p><span className="font-bold text-emerald-600">Pourquoi ? </span>{step.why}</p>}
+          {step.how && <p><span className="font-bold text-sky-700">Comment ? </span>{step.how}</p>}
         </div>
-        <div className="flex gap-3 px-5 pt-3" style={{ paddingBottom: 'max(1.25rem, env(safe-area-inset-bottom))' }}>
-          {index > 0 && <button type="button" onClick={() => setIndex(index - 1)} aria-label="Étape précédente" className="flex min-h-12 items-center justify-center rounded-2xl border border-stone-200 px-4 text-stone-600"><ArrowLeft size={18} /></button>}
-          <button type="button" onClick={() => (last ? finish() : setIndex(index + 1))} className="flex min-h-12 flex-1 items-center justify-center gap-2 rounded-2xl bg-stone-900 text-base font-bold text-white active:bg-stone-800">
-            {last ? 'C’est parti' : index === 0 ? 'Montre-moi' : 'Suivant'} {!last && <ArrowRight size={18} />}
-          </button>
+        <div className="mt-3 flex items-center gap-2">
+          <span className="mr-auto font-mono text-[11px] text-stone-400">{index + 1}/{steps.length}</span>
+          {index > 0 && <button type="button" onClick={() => go(-1)} aria-label="Étape précédente" className="flex min-h-11 items-center justify-center rounded-xl border border-stone-200 px-3 text-stone-600"><ArrowLeft size={17} /></button>}
+          {index === 0
+            ? <button type="button" onClick={begin} className="flex min-h-11 items-center gap-1.5 rounded-xl bg-stone-900 px-4 text-sm font-bold text-white">Suis-moi <ArrowRight size={16} /></button>
+            : allowTap
+              ? <button type="button" onClick={() => go(1)} className="min-h-11 rounded-xl px-3 text-xs font-semibold text-stone-500">Passer</button>
+              : <button type="button" onClick={() => (last ? finish() : go(1))} className="flex min-h-11 items-center gap-1.5 rounded-xl bg-stone-900 px-4 text-sm font-bold text-white">{last ? 'C’est parti' : 'Suivant'} {!last && <ArrowRight size={16} />}</button>}
         </div>
+      </div>
       </div>
     </div>
   );

@@ -97,3 +97,19 @@ test('aucune donnée : niveau 1, série 0, pas d’erreur', () => {
   assert.equal(result.streak, 0);
   assert.equal(result.today.quests.length, 3);
 });
+
+import { lowIntakePattern } from '../src/lib/wellbeing.js';
+
+test('garde-fou : 3 jours sous 70 % du plan sur 5 déclenchent un message bienveillant', () => {
+  const day = (dateKey, calRatio) => ({ dateKey, score: 40, calRatio });
+  assert.equal(lowIntakePattern([day('a', 0.6), day('b', 0.95), day('c', 0.5), day('d', 1)]).flagged, false);
+  const series = [day('a', 0.6), day('b', 0.95), day('c', 0.5), day('d', 0.65), { dateKey: 'today', score: null, inProgress: true }];
+  const result = lowIntakePattern(series);
+  assert.equal(result.flagged, true);
+  assert.equal(result.lowDays, 3);
+});
+
+test('garde-fou : la journée en cours ne compte jamais', () => {
+  const series = [{ dateKey: 'a', score: 40, calRatio: 0.5 }, { dateKey: 'b', score: 40, calRatio: 0.5 }, { dateKey: 'today', score: 20, calRatio: 0.3, inProgress: true }];
+  assert.equal(lowIntakePattern(series).flagged, false);
+});

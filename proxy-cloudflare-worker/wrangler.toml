@@ -4,6 +4,11 @@ compatibility_date = "2026-08-15"
 workers_dev = true
 preview_urls = false
 
+# Rappels push : toutes les 15 minutes (le fuseau de chaque client est géré en base).
+# Secrets à poser une fois : VAPID_PUBLIC_KEY, VAPID_PRIVATE_JWK, VAPID_SUBJECT.
+[triggers]
+crons = ["*/15 * * * *"]
+
 # Réglages non secrets (modifiables ici ou dans le tableau de bord Cloudflare).
 # Les secrets se posent avec : npx wrangler secret put NOM
 [vars]

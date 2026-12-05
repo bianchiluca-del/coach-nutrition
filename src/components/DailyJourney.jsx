@@ -28,13 +28,23 @@ function QuestChip({ quest }) {
   );
 }
 
+// Message neutre quand les apports notés sont nettement sous le plan plusieurs jours.
+export function LowIntakeNote({ className = 'mb-3 rounded-2xl border border-sky-200' }) {
+  return (
+    <div className={`bg-sky-50 px-3 py-3 text-[12.5px] leading-relaxed text-sky-900 ${className}`} role="note">
+      <p className="font-bold">Pépin a remarqué quelque chose</p>
+      <p className="mt-0.5">Ces derniers jours, tu as noté nettement moins que ton plan. Si c’est un oubli de saisie, pas de souci. Sinon, sache que manger moins ne fait pas progresser plus vite : ton plan est calculé pour ta santé et ton énergie. Parles-en à ton coach, il est là pour ajuster avec toi.</p>
+    </div>
+  );
+}
+
 // Carte compacte en haut du Journal.
-export function JourneyCard({ progression, onOpen }) {
+export function JourneyCard({ progression, onOpen, lowIntake = false }) {
   if (!progression) return null;
   const { level, streak, jokers, today } = progression;
   const doneCount = today.quests.filter(quest => quest.done).length;
   return (
-    <section className="mb-3 mt-3 overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm" aria-label="Ton parcours du jour">
+    <section data-tour="journey" className="mb-3 mt-3 overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm" aria-label="Ton parcours du jour">
       <button type="button" onClick={onOpen} className="flex w-full items-center gap-3 p-3 text-left active:bg-stone-50">
         <div className="relative shrink-0">
           <Mascot stage={level.world.stage} mood={moodFor(progression)} size={48} />
@@ -54,6 +64,7 @@ export function JourneyCard({ progression, onOpen }) {
         </div>
         <ChevronRight size={18} className="shrink-0 text-stone-400" />
       </button>
+      {lowIntake && <LowIntakeNote className="border-t border-stone-100" />}
       <div className="border-t border-stone-100 px-3 pb-3 pt-2">
         <div className="mb-1.5 flex items-center justify-between">
           <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-stone-500">Quêtes du jour</p>
