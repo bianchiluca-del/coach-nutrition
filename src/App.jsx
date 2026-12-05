@@ -40,6 +40,7 @@ import { hasSeenTour, markTourSeen } from './lib/tour.js';
 import RemindersCard, { remindersPromptDismissed } from './components/RemindersCard.jsx';
 import { syncReminderSnapshot } from './lib/pushReminders';
 import { buildPreferences, featuredAvoidLists, mealMacros } from './lib/recipeEngine.js';
+import { PORTION_CHOICES, applyRecipe, isRecipeItem, portionLabel, undoRecipe } from './lib/recipeJournal.js';
 import { buildAdherenceHistory, targetForPlan } from './lib/adherence.js';
 import { deleteFoodFavorite, favoriteToEntry, loadFoodFavorites, saveFoodFavorite } from './lib/foodFavorites';
 import { localDateKey, longDayLabel, previousDateKeys, shortDayLabel } from './lib/date';
@@ -1428,7 +1429,7 @@ const ActionProposalCard = ({ action, idx, plan, remaining, onApply, onRefuse, o
   );
 };
 
-const MealCard = ({ meal, status, realQty, isCollapsed, onToggleCollapse, onToggleItem, onValidateMeal, onSwapProtein, onSetRealQty, onSwapFood, onAddManualFood, onAddManualConsumption, onScannerReady, favorites, onSaveFavorite, onDeleteFavorite, accent }) => {
+const MealCard = ({ meal, status, realQty, isCollapsed, onToggleCollapse, onToggleItem, onValidateMeal, onSwapProtein, onSetRealQty, onUndoRecipe, onSwapFood, onAddManualFood, onAddManualConsumption, onScannerReady, favorites, onSaveFavorite, onDeleteFavorite, accent }) => {
   const [openPickers, setOpenPickers] = useState({});
   const [searchQueries, setSearchQueries] = useState({});
   const [inputDrafts, setInputDrafts] = useState({});
@@ -1546,7 +1547,9 @@ const MealCard = ({ meal, status, realQty, isCollapsed, onToggleCollapse, onTogg
                   <div className="flex-1 min-w-0">
                     <div className={`text-sm font-medium ${s === 'skip' ? 'line-through text-slate-500' : 'text-slate-800'} flex items-center gap-1.5 flex-wrap`}>
                       {item.name} {item.qty && <span className="text-slate-500 font-normal">· {dispQty}</span>}
-                      {item.aiAdded && <span className="text-[11px] bg-violet-100 text-violet-700 px-1.5 py-0.5 rounded-full font-bold">{item.manualAdded ? 'Manuel' : 'IA'}</span>}
+                      {isRecipeItem(item)
+                        ? <span className="text-[11px] bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded-full font-bold">Recette</span>
+                        : item.aiAdded && <span className="text-[11px] bg-violet-100 text-violet-700 px-1.5 py-0.5 rounded-full font-bold">{item.manualAdded ? 'Manuel' : 'IA'}</span>}
                       {item.aiModified && <span className="text-[11px] bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded-full font-bold">mod.</span>}
                     </div>
                     {!item.suppl && (
@@ -1572,8 +1575,41 @@ const MealCard = ({ meal, status, realQty, isCollapsed, onToggleCollapse, onTogg
                   )}
                 </div>
 
+                {/* Recette : portion mangée, ingrédients, retour au plan */}
+                {isRecipeItem(item) && (
+                  <div className="border-t border-stone-200 bg-stone-50 px-3 py-2" onClick={e => e.stopPropagation()}>
+                    {s === 'done' && (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-[11px] font-semibold text-stone-600">Portion mangée :</span>
+                        {PORTION_CHOICES.map(value => {
+                          const current = realQty[`${meal.id}-${item.id}`] ?? 1;
+                          return (
+                            <button key={value} type="button" onClick={() => onSetRealQty(meal.id, item.id, value)}
+                              className={`min-h-9 min-w-9 rounded-lg px-2 text-xs font-bold ${current === value ? 'bg-amber-500 text-stone-950' : 'border border-stone-200 bg-white text-stone-700'}`}>
+                              {portionLabel(value)}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                    {item.recipeIngredients?.length > 0 && (
+                      <details className="mt-1.5 text-[12px] text-stone-700">
+                        <summary className="min-h-9 cursor-pointer py-1 font-semibold">Voir les ingrédients ({item.recipeIngredients.length})</summary>
+                        <ul className="mt-1 space-y-0.5 pb-1">
+                          {item.recipeIngredients.map((ingredient, index) => <li key={index} className="flex justify-between gap-3"><span>{ingredient.name}</span><span className="font-mono text-stone-500">{ingredient.amount}</span></li>)}
+                        </ul>
+                      </details>
+                    )}
+                    {onUndoRecipe && (
+                      <button type="button" onClick={() => onUndoRecipe(meal.id, item.id)} className="mt-1 min-h-9 text-xs font-semibold text-stone-600 underline underline-offset-2">
+                        Revenir au plan prévu
+                      </button>
+                    )}
+                  </div>
+                )}
+
                 {/* Réel : input grammage quand item coché */}
-                {s === 'done' && parseGrams(item.qty) !== null && (
+                {s === 'done' && !isRecipeItem(item) && parseGrams(item.qty) !== null && (
                   <div
                     className="flex items-center gap-2 px-3 py-1.5 bg-emerald-50/80 border-t border-emerald-100"
                     onClick={e => e.stopPropagation()}
@@ -4081,36 +4117,22 @@ export default function App({ session, accountProfileId, nutritionProfile, acces
     setJourneyHidden(value);
     try { localStorage.setItem(HIDE_JOURNEY_KEY, value ? '1' : '0'); } catch { /* stockage indisponible */ }
   };
+  // Recette choisie : elle remplace le repas prévu et compte dans le compteur du jour.
   const applyRecipeToMeal = (mealId, fitted) => {
     if (!mealId || !fitted?.recipe) return;
-    const newItem = {
-      id: `recipe-${Date.now()}`,
-      name: fitted.recipe.name,
-      qty: '1 portion',
-      cal: Math.round(fitted.totals.cal),
-      p: Math.round(fitted.totals.p * 10) / 10,
-      g: Math.round(fitted.totals.g * 10) / 10,
-      l: Math.round(fitted.totals.l * 10) / 10,
-      manualAdded: true,
-      aiAdded: true,
-      recipeId: fitted.recipe.id,
-    };
     updateUserData(currentUserId, prev => {
-      const newPlan = deepClone(prev.plan);
-      const meal = newPlan.find(m => m.id === mealId);
-      if (!meal) return prev;
-      // La recette remplace le repas prévu : les aliments d'origine pas encore
-      // cochés passent en « non pris », et une recette choisie avant pour ce
-      // même repas est remplacée (pas de double comptage).
-      const nextStatus = { ...prev.status };
-      meal.items.forEach(item => {
-        const key = `${mealId}-${item.id}`;
-        if (item.recipeId) nextStatus[key] = 'skip';
-        else if (!item.aiAdded && nextStatus[key] !== 'done') nextStatus[key] = 'skip';
-      });
-      meal.items.push(newItem);
-      nextStatus[`${mealId}-${newItem.id}`] = 'done';
-      return { plan: newPlan, status: nextStatus, changesSinceAnalysis: prev.changesSinceAnalysis + 1 };
+      const next = applyRecipe(prev, mealId, fitted);
+      if (!next) return prev;
+      // Le repas reste ouvert pour voir la recette, ses ingrédients et la portion.
+      return { plan: next.plan, status: next.status, realQty: next.realQty, collapsed: { ...(prev.collapsed || {}), [mealId]: false }, changesSinceAnalysis: (prev.changesSinceAnalysis || 0) + 1 };
+    });
+  };
+  // « Revenir au plan » : la recette est retirée et les aliments prévus reviennent.
+  const undoRecipeOnMeal = (mealId, itemId) => {
+    updateUserData(currentUserId, prev => {
+      const next = undoRecipe(prev, mealId, itemId);
+      if (!next) return prev;
+      return { plan: next.plan, status: next.status, realQty: next.realQty, changesSinceAnalysis: (prev.changesSinceAnalysis || 0) + 1 };
     });
   };
 
@@ -4920,6 +4942,7 @@ export default function App({ session, accountProfileId, nutritionProfile, acces
                     isCollapsed={collapsed[meal.id] ?? (meal.items.length > 0 && meal.items.every(item => status[`${meal.id}-${item.id}`]))}
                     onToggleCollapse={mealId => setCollapsedState(mealId, !(collapsed[mealId] ?? (meal.items.length > 0 && meal.items.every(item => status[`${meal.id}-${item.id}`]))))}
                     onToggleItem={toggleItem}
+                    onUndoRecipe={undoRecipeOnMeal}
                     onValidateMeal={validateMeal}
                     onSwapProtein={swapProtein}
                     onSwapFood={swapFood}

@@ -6,7 +6,7 @@ import { buildTourSteps, spokenText } from '../lib/tourSteps.js';
 
 // ---------------------------------------------------------------------------
 // Visite guidée : Pépine se déplace dans la VRAIE interface, met en lumière
-// l'élément dont elle parle et explique quoi / pourquoi / comment.
+// l'élément dont elle parle et l'explique simplement, avec un peu d'humour.
 // Voix : enregistrements de Pépine (public/audio/pepine), gratuits, aucun token.
 // ---------------------------------------------------------------------------
 
@@ -190,9 +190,7 @@ export default function GuidedTour({ open, onClose, firstName, modes, weighInLab
           </div>
         </div>
         <div id="tour-text" className="mt-1 space-y-1.5 text-[13.5px] leading-relaxed text-stone-600">
-          <p>{step.what}</p>
-          {step.why && <p><span className="font-bold text-emerald-600">Pourquoi ? </span>{step.why}</p>}
-          {step.how && <p><span className="font-bold text-sky-700">Comment ? </span>{step.how}</p>}
+          <p>{step.text}</p>
         </div>
         <div className="mt-3 flex items-center gap-2">
           <span className="mr-auto font-mono text-[11px] text-stone-400">{index + 1}/{steps.length}</span>
