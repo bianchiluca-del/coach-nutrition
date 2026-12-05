@@ -113,7 +113,7 @@ export function summarizeDay(rows = [], { targetForMode = () => null, weighedIn 
     + Math.min(base.mealsFollowed, XP_RULES.mealCap) * XP_RULES.perMeal
     + (base.score !== null && base.score >= 70 ? XP_RULES.goodScore : 0)
     + (base.score !== null && base.score >= 85 ? XP_RULES.greatScore : 0)
-    + (weighedIn ? XP_RULES.weighIn : 0)
+    + (weighedIn && weighInExpected ? XP_RULES.weighIn : 0) // pas de points pour se peser tous les jours
     + (quests.every(quest => quest.done) ? XP_RULES.fullDay : 0)
   );
   return { ...base, weighedIn, weighInExpected, active, xp, quests };

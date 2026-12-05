@@ -12,7 +12,7 @@ function Notice({ notice }) {
   return <div className={`rounded-xl border px-3 py-2.5 text-sm ${ok ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-red-200 bg-red-50 text-red-700'}`}>{notice.text}</div>;
 }
 
-export default function AccountSettings({ session, profileName, syncState, onSignOut, signingOut, isCoach = false, onOpenCoach, onOpenCredits, onOpenTour }) {
+export default function AccountSettings({ session, profileName, syncState, onSignOut, signingOut, isCoach = false, onOpenCoach, onOpenCredits, onOpenTour, reminders = null }) {
   const [email, setEmail] = useState(session?.user?.email || '');
   const [emailPassword, setEmailPassword] = useState('');
   const [currentPassword, setCurrentPassword] = useState('');
@@ -133,6 +133,8 @@ export default function AccountSettings({ session, profileName, syncState, onSig
           <button type="button" onClick={onOpenCoach} className="mt-4 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-violet-600 px-4 font-black text-white"><Users size={17} /> Ouvrir le tableau coach</button>
         </section>
       )}
+
+      {reminders}
 
       {onOpenTour && (
         <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">

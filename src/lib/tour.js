@@ -1,7 +1,7 @@
 import { supabase } from './supabaseClient';
 
 // Monter ce numéro pour remontrer le tutoriel à TOUS les clients (nouvelle version).
-export const TOUR_VERSION = 1;
+export const TOUR_VERSION = 2; // v2 : visite guidée avec Pépin dans la vraie interface
 const LOCAL_KEY = 'coach-nutrition:tour-version';
 
 const localVersion = () => {

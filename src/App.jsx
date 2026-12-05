@@ -33,9 +33,12 @@ import AdherencePanel from './components/AdherencePanel.jsx';
 import SupplementsCard from './components/SupplementsCard.jsx';
 import DailyTipModal from './components/DailyTipModal.jsx';
 import GuidedTour from './components/GuidedTour.jsx';
-import { HIDE_JOURNEY_KEY, JourneyCard, JourneyCelebration, JourneySheet } from './components/DailyJourney.jsx';
+import { HIDE_JOURNEY_KEY, JourneyCard, JourneyCelebration, JourneySheet, LowIntakeNote } from './components/DailyJourney.jsx';
 import { buildProgression } from './lib/progression.js';
+import { lowIntakePattern } from './lib/wellbeing.js';
 import { hasSeenTour, markTourSeen } from './lib/tour.js';
+import RemindersCard, { remindersPromptDismissed } from './components/RemindersCard.jsx';
+import { syncReminderSnapshot } from './lib/pushReminders';
 import { buildPreferences, featuredAvoidLists, mealMacros } from './lib/recipeEngine.js';
 import { buildAdherenceHistory, targetForPlan } from './lib/adherence.js';
 import { deleteFoodFavorite, favoriteToEntry, loadFoodFavorites, saveFoodFavorite } from './lib/foodFavorites';
@@ -1476,7 +1479,7 @@ const MealCard = ({ meal, status, realQty, isCollapsed, onToggleCollapse, onTogg
         </div>
         <div className="flex items-center gap-2 flex-shrink-0">
           {!allHandled && (
-            <button onClick={(e) => { e.stopPropagation(); onValidateMeal(meal.id); }} className="min-h-11 text-xs bg-stone-900 active:bg-stone-800 text-white px-3 rounded-xl font-semibold">
+            <button data-tour="validate" onClick={(e) => { e.stopPropagation(); onValidateMeal(meal.id); }} className="min-h-11 text-xs bg-stone-900 active:bg-stone-800 text-white px-3 rounded-xl font-semibold">
               Tout valider
             </button>
           )}
@@ -1522,6 +1525,7 @@ const MealCard = ({ meal, status, realQty, isCollapsed, onToggleCollapse, onTogg
                 <div
                   role="button"
                   tabIndex={0}
+                  data-tour="item"
                   onClick={() => onToggleItem(meal.id, item.id)}
                   onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onToggleItem(meal.id, item.id); } }}
                   className={`cursor-pointer w-full text-left flex items-center gap-2.5 p-3 sm:p-2.5 rounded-lg transition-all ${
@@ -1560,6 +1564,7 @@ const MealCard = ({ meal, status, realQty, isCollapsed, onToggleCollapse, onTogg
                           : 'bg-white/80 active:bg-white border-slate-200 text-slate-600'
                       }`}
                       title="Changer l'aliment"
+                      data-tour="swap"
                     >
                       <Repeat size={11} strokeWidth={2.5} />
                       {isPickerOpen ? 'Fermer' : 'Changer'}
@@ -1700,6 +1705,7 @@ const MealCard = ({ meal, status, realQty, isCollapsed, onToggleCollapse, onTogg
         <div className="mt-2 border-t border-slate-100 pt-2">
           {!addPanel.open ? (
             <button
+              data-tour="add"
               onClick={(e) => { e.stopPropagation(); setAddPanel({ open: true, query: '', selected: null, grams: 100, mode: 'search' }); }}
               className="min-h-11 w-full flex items-center justify-center gap-1.5 px-3 rounded-xl text-xs font-semibold text-stone-600 active:bg-stone-50 border border-dashed border-stone-300 transition-all"
             >
@@ -2652,7 +2658,7 @@ const BottomNav = ({ active, onChange }) => {
         {items.map(({ id, Icon, label }) => {
           const on = active === id;
           return (
-            <button key={id} onClick={() => onChange(id)} aria-current={on ? 'page' : undefined}
+            <button key={id} data-tour={`nav-${id}`} onClick={() => onChange(id)} aria-current={on ? 'page' : undefined}
               className={`relative flex min-h-[52px] min-w-0 flex-1 flex-col items-center justify-center gap-1 px-0.5 transition-colors ${on ? 'text-[#eef3f8]' : 'text-[#7d8998]'}`}
             >
               <Icon size={21} strokeWidth={on ? 2.2 : 1.8} className={on ? 'text-[#5cffc8] drop-shadow-[0_0_8px_rgba(92,255,200,0.85)]' : ''} />
@@ -3096,7 +3102,13 @@ export default function App({ session, accountProfileId, nutritionProfile, acces
   const allowedUserIds = Object.keys(USERS).filter(uid => USERS[uid].profileId === accountProfileId);
   const accountDefaultUserId = `${accountProfileId}-${DEFAULT_MODE_BY_PROFILE[accountProfileId]}`;
   const [currentUserId, setCurrentUserId] = useState(accountDefaultUserId);
-  const [activeSection, setActiveSection] = useState('journal');
+  // Une notification peut ouvrir directement un onglet (ex. ?section=mesures).
+  const [activeSection, setActiveSection] = useState(() => {
+    try {
+      const wanted = new URLSearchParams(window.location.search).get('section');
+      return ['journal', 'plan', 'recettes', 'suivi', 'mesures', 'settings'].includes(wanted) ? wanted : 'journal';
+    } catch { return 'journal'; }
+  });
   const [showAdmin, setShowAdmin] = useState(false);
   const [scannerTarget, setScannerTarget] = useState(null); // {mealId, mealName, stream}
   const [suiviData, setSuiviData] = useState({});
@@ -3128,6 +3140,7 @@ export default function App({ session, accountProfileId, nutritionProfile, acces
   const [tab, setTab] = useState('bilan');
   const [tourOpen, setTourOpen] = useState(() => !previewMode && Boolean(session) && !hasSeenTour(session));
   const [journeyOpen, setJourneyOpen] = useState(false);
+  const [remindersPrompt, setRemindersPrompt] = useState(() => !previewMode && !remindersPromptDismissed());
   const [journeyHidden, setJourneyHidden] = useState(() => { try { return localStorage.getItem(HIDE_JOURNEY_KEY) === '1'; } catch { return false; } });
   const [rateLimitedUntil, setRateLimitedUntil] = useState(0);
   const [signingOut, setSigningOut] = useState(false);
@@ -4053,6 +4066,13 @@ export default function App({ session, accountProfileId, nutritionProfile, acces
       },
     });
   }, [previewMode, historyRows, usersData, currentProfile, journalDayKey, mesuresData, nutritionProfile]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Les rappels push connaissent la série et les jours de pesée en cours (aucune donnée santé).
+  const reminderWeighDays = prospectPhase ? (prospectPhase.id === 'stabilization' ? [1] : prospectPhase.weighInDays) : null;
+  const reminderSnapshotKey = progression ? `${journalDayKey}:${progression.streak}:${(reminderWeighDays || []).join(',')}` : '';
+  useEffect(() => {
+    if (previewMode || !reminderSnapshotKey || !historyLoaded) return;
+    syncReminderSnapshot({ streak: progression.streak, dateKey: journalDayKey, weighDays: reminderWeighDays }).catch(() => {});
+  }, [reminderSnapshotKey, historyLoaded]); // eslint-disable-line react-hooks/exhaustive-deps
   const closeTour = () => {
     setTourOpen(false);
     if (!previewMode) markTourSeen().catch(error => reportAppError(error, { area: 'onboarding', operation: 'tour_seen' }));
@@ -4753,7 +4773,7 @@ export default function App({ session, accountProfileId, nutritionProfile, acces
             <p className="text-[13px] text-stone-500">Mode {user.modeLabel} · {pastDay ? `journal du ${longDayLabel(pastDay.dateKey)}` : 'ton journal du jour'}</p>
           </div>
           <div className="flex items-center gap-1">
-            <button type="button" onClick={() => setTourOpen(true)} aria-label="Comment utiliser l’application" title="Comment ça marche ?" className="flex h-11 w-11 items-center justify-center rounded-xl text-stone-500 active:bg-stone-100">
+            <button type="button" data-tour="help" onClick={() => setTourOpen(true)} aria-label="Comment utiliser l’application" title="Comment ça marche ?" className="flex h-11 w-11 items-center justify-center rounded-xl text-stone-500 active:bg-stone-100">
               <HelpCircle size={18} />
             </button>
             <button
@@ -4773,8 +4793,12 @@ export default function App({ session, accountProfileId, nutritionProfile, acces
         </div>
 
         {/* Profile + Mode Switchers */}
-        <ModeSwitcher currentProfile={currentProfile} currentMode={currentMode} onSelect={handleModeSwitch} />
-        {progression && !journeyHidden && <JourneyCard progression={progression} onOpen={() => setJourneyOpen(true)} />}
+        <div data-tour="modes"><ModeSwitcher currentProfile={currentProfile} currentMode={currentMode} onSelect={handleModeSwitch} /></div>
+        {progression && !journeyHidden && <JourneyCard progression={progression} lowIntake={lowIntakePattern(adherenceHistory?.series).flagged} onOpen={() => setJourneyOpen(true)} />}
+        {remindersPrompt && !tourOpen && hasSeenTour(session) && session?.user?.id && (
+          <RemindersCard variant="prompt" userId={session.user.id} weighDays={reminderWeighDays || undefined} onDone={() => setRemindersPrompt(false)} />
+        )}
+        {progression && journeyHidden && lowIntakePattern(adherenceHistory?.series).flagged && <LowIntakeNote />}
         {progression && journeyHidden && (
           <button type="button" onClick={() => setJourneyOpen(true)} className="mb-3 flex min-h-11 w-full items-center justify-center rounded-xl border border-stone-200 bg-white text-xs font-semibold text-stone-500">🔥 Série {progression.streak} · Niveau {progression.level.level} — voir mon parcours</button>
         )}
@@ -4848,6 +4872,7 @@ export default function App({ session, accountProfileId, nutritionProfile, acces
               setMeasurementCaptureRequest({ id: Date.now(), dateKey: weighInAction.dateKey });
               setActiveSection('mesures');
             }}
+            data-tour="weigh"
             className="mb-4 mt-3 w-full rounded-2xl border border-stone-200 bg-white p-4 text-left text-stone-900 shadow-sm transition active:scale-[0.99] active:bg-stone-50"
             aria-label={`Ajouter la pesée du ${weighInAction.dayLabel}`}
           >
@@ -4871,7 +4896,7 @@ export default function App({ session, accountProfileId, nutritionProfile, acces
             {pastDay.loading ? <><Loader2 size={18} className="animate-spin" /> Chargement de la journée…</> : <span className="text-amber-700">{pastDay.error || 'Journée indisponible.'}</span>}
           </div>
         ) : (<Fragment key={pastDay?.dateKey || 'today'}>
-        <DaySummaryBar consumed={consumed} target={target} remaining={remaining} />
+        <div data-tour="summary"><DaySummaryBar consumed={consumed} target={target} remaining={remaining} /></div>
         <div className="mb-4">
 
               <div className="mb-2 mt-5 flex items-baseline justify-between px-1">
@@ -4885,7 +4910,7 @@ export default function App({ session, accountProfileId, nutritionProfile, acces
                   const nextIndex = plan.findIndex(row => !row.conditional && !(row.items.length > 0 && row.items.every(item => status[`${row.id}-${item.id}`])));
                   const isNext = mealIndex === nextIndex;
                   return (
-                  <div key={meal.id} className="relative">
+                  <div key={meal.id} className="relative" data-tour={mealIndex === plan.findIndex(row => !row.conditional) ? 'meal' : undefined}>
                   <span aria-hidden="true" className={`absolute -left-[26px] top-5 h-4 w-4 rounded-full border-2 ${mealDone ? 'border-[#5cffc8] bg-[#5cffc8] shadow-[0_0_14px_#5cffc8]' : isNext ? 'border-[#38d9ff] bg-[#04060a]' : 'border-white/20 bg-[#04060a]'}`} style={isNext ? { animation: 'ck-ping 2s ease-out infinite' } : undefined} />
                   <div className={isNext ? 'ck-glow rounded-2xl' : ''}>
                   <MealCard
@@ -5042,6 +5067,7 @@ export default function App({ session, accountProfileId, nutritionProfile, acces
 
           <div className="mb-4">
             <button
+              data-tour="analyze"
               onClick={() => generateInsight()}
               disabled={!canAnalyze}
               className={`w-full font-bold text-sm py-3 px-4 rounded-xl flex items-center justify-center gap-2 transition-all ${
@@ -5292,7 +5318,7 @@ export default function App({ session, accountProfileId, nutritionProfile, acces
       {activeSection === 'settings' && (
         previewMode
           ? <div className="rounded-2xl border border-violet-200 bg-white p-5 text-center shadow-sm"><h2 className="font-black text-slate-900">Réglages du prospect</h2><p className="mt-2 text-sm text-slate-600">Les réglages de compte sont volontairement désactivés dans l’aperçu pour protéger ton compte coach.</p><button type="button" onClick={onExitPreview} className="mt-4 min-h-12 w-full rounded-xl bg-violet-600 px-4 font-black text-white">Retour à mon compte Luca</button></div>
-          : <AccountSettings session={session} profileName={BASE_PROFILE[accountProfileId]?.name} syncState={syncState} onSignOut={handleSignOut} signingOut={signingOut} isCoach={accessContext?.is_coach} onOpenCoach={() => setActiveSection('coach')} onOpenCredits={() => { aiCredits.refresh(); setCreditsModal('manual'); }} onOpenTour={() => setTourOpen(true)} />
+          : <AccountSettings session={session} profileName={BASE_PROFILE[accountProfileId]?.name} syncState={syncState} onSignOut={handleSignOut} signingOut={signingOut} isCoach={accessContext?.is_coach} onOpenCoach={() => setActiveSection('coach')} onOpenCredits={() => { aiCredits.refresh(); setCreditsModal('manual'); }} onOpenTour={() => setTourOpen(true)} reminders={session?.user?.id ? <RemindersCard userId={session.user.id} weighDays={reminderWeighDays || undefined} /> : null} />
       )}
       {activeSection === 'coach' && accessContext?.is_coach && (
         <CoachDashboard onBack={() => setActiveSection('settings')} />
@@ -5355,6 +5381,8 @@ export default function App({ session, accountProfileId, nutritionProfile, acces
         firstName={BASE_PROFILE[accountProfileId]?.name}
         modes={(MODES_BY_PROFILE[currentProfile] || []).map(mode => mode.label)}
         weighInLabels={prospectPhase?.weighInLabels}
+        stage={progression?.level?.world?.stage || 0}
+        onBeforeStart={() => { setJourneyOpen(false); if (pastDay) closePastDay(); setActiveSection('journal'); }}
       />
       <BottomNav active={activeSection} onChange={setActiveSection} />
       {showAdmin && (

@@ -13,6 +13,7 @@
 
 import { TASK_TYPES, buildInstructions, validateContext, validateUserMessage } from './prompt.js';
 import { createCheckoutSession, rpc, verifyStripeSignature } from './billing.js';
+import { reminderMessage, sendPush } from './push.js';
 import {
   DEFAULT_CURRENCY, DEFAULT_USD_TO_LOCAL, MAX_OUTPUT_TOKENS, buildPacks, callCostUsd, creditValue, parsePackPrices, taskCredits,
 } from './pricing.js';
@@ -515,7 +516,52 @@ async function handleStripeWebhook(request, env, cfg) {
   return new Response('ok', { status: 200 });
 }
 
+// ---------- Rappels push ----------
+
+// Tâche planifiée (toutes les 15 min) : rappels du soir et pesées du matin.
+export async function sendDueReminders(env, now = new Date()) {
+  if (!env.VAPID_PRIVATE_JWK || !env.VAPID_PUBLIC_KEY) { console.error('[push] clés VAPID manquantes'); return { sent: 0, removed: 0, failed: 0 }; }
+  const due = await rpc(env, SUPABASE_URL, 'push_claim_due', { p_now: now.toISOString() });
+  const stats = { sent: 0, removed: 0, failed: 0 };
+  const rows = Array.isArray(due) ? due : [];
+  for (let start = 0; start < rows.length; start += 20) {
+    const batch = rows.slice(start, start + 20);
+    const results = await Promise.allSettled(batch.map(row => sendPush(row, reminderMessage(row.kind, row.streak), env)));
+    for (let index = 0; index < results.length; index += 1) {
+      const result = results[index];
+      if (result.status === 'fulfilled' && result.value.ok) { stats.sent += 1; continue; }
+      if (result.status === 'fulfilled' && result.value.gone) {
+        stats.removed += 1;
+        await rpc(env, SUPABASE_URL, 'push_remove_endpoint', { p_endpoint: batch[index].endpoint }).catch(() => {});
+        continue;
+      }
+      stats.failed += 1;
+    }
+  }
+  if (rows.length) console.log(`[push] ${stats.sent} envoyés · ${stats.removed} retirés · ${stats.failed} échecs`);
+  return stats;
+}
+
+// Notification de test vers les téléphones du client connecté (lecture via ses propres droits).
+async function handlePushTest(request, env, origin) {
+  const user = await authenticatedUser(request);
+  if (!user) return json({ error: 'Authentication required' }, 401, origin);
+  if (!env.VAPID_PRIVATE_JWK || !env.VAPID_PUBLIC_KEY) return json({ error: 'Push not configured', code: 'push_not_configured' }, 503, origin);
+  const response = await fetch(`${SUPABASE_URL}/rest/v1/push_subscriptions?select=endpoint,p256dh,auth&user_id=eq.${encodeURIComponent(user.id)}`, {
+    headers: { Authorization: request.headers.get('Authorization'), apikey: SUPABASE_PUBLISHABLE_KEY },
+  });
+  const subscriptions = response.ok ? await response.json() : [];
+  if (!subscriptions.length) return json({ error: 'No subscription', code: 'no_subscription' }, 404, origin);
+  const results = await Promise.allSettled(subscriptions.slice(0, 5).map(subscription => sendPush(subscription, reminderMessage('test'), env)));
+  const sent = results.filter(result => result.status === 'fulfilled' && result.value.ok).length;
+  return json({ sent, total: subscriptions.length }, sent ? 200 : 502, origin);
+}
+
 export default {
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(sendDueReminders(env).catch(error => console.error('[push] tâche planifiée en échec', error?.message)));
+  },
+
   async fetch(request, env) {
     const cfg = config(env);
     const path = new URL(request.url).pathname;
@@ -542,6 +588,8 @@ export default {
     }
 
     try {
+      if (path.endsWith('/push/config') && request.method === 'GET') return json({ publicKey: env.VAPID_PUBLIC_KEY || null }, 200, origin);
+      if (path.endsWith('/push/test') && request.method === 'POST') return await handlePushTest(request, env, origin);
       if (path.endsWith('/credits/status') && request.method === 'GET') return await handleStatus(request, env, origin, cfg);
       if (path.endsWith('/credits/checkout') && request.method === 'POST') return await handleCheckout(request, env, origin, cfg);
       if (request.method !== 'POST') return json({ error: 'Method not allowed' }, 405, origin);

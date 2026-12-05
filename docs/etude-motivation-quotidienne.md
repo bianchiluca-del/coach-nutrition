@@ -25,14 +25,16 @@ _Décembre 2026 — base de la fonctionnalité « Parcours de Pépin »._
 - **Badges de régularité** : 3, 7, 14, 30, 66 et 100 jours.
 - **Célébrations** : nouveau niveau et journée complète, une seule fois par événement.
 
-## Garde-fous santé
+## Garde-fous santé (troubles alimentaires)
 
 - Manger moins que le plan ne fait **jamais** gagner plus de points : le score pénalise autant le manque que l'excès.
-- Messages jamais culpabilisants, pas de notification de reproche.
-- Le parcours peut être masqué du Journal (case dans l'écran du parcours).
+- Les pesées ne rapportent des points que les jours de pesée prévus : aucun intérêt à se peser tous les jours.
+- **Alerte apports bas** : si 3 des 5 derniers jours notés sont sous 70 % des calories prévues, le client voit un message neutre (oubli de saisie possible, manger moins ne fait pas progresser plus vite, parles-en à ton coach) et le coach voit une alerte dans le dossier client.
+- Notifications : aucune calorie, aucun poids, aucun reproche (vérifié par un test automatique). Rappel du soir seulement si rien n'est coché, une fois par jour maximum.
+- Messages jamais culpabilisants ; le parcours peut être masqué du Journal.
 
 ## Prochaines étapes possibles
 
-1. **Rappels push** (le levier le plus fort chez Duolingo) : sur iPhone, ils exigent que l'app soit ajoutée à l'écran d'accueil (PWA, iOS 16.4+) et un petit serveur d'envoi. À faire dans un second temps.
+1. ~~Rappels push~~ : en place (PWA + Worker Cloudflare, toutes les 15 min).
 2. **Défi de groupe Objectiv** : classement hebdomadaire par série, opt-in uniquement.
 3. **Mesurer** : comparer le nombre de jours actifs par semaine avant/après (table `user_daily_state`).
