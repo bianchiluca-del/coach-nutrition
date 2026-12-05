@@ -113,3 +113,18 @@ test('garde-fou : la journée en cours ne compte jamais', () => {
   const series = [{ dateKey: 'a', score: 40, calRatio: 0.5 }, { dateKey: 'b', score: 40, calRatio: 0.5 }, { dateKey: 'today', score: 20, calRatio: 0.3, inProgress: true }];
   assert.equal(lowIntakePattern(series).flagged, false);
 });
+
+import { pickVoice } from '../src/lib/voice.js';
+
+test('voix de Pépin : une voix féminine et naturelle est préférée à Thomas', () => {
+  const voices = [
+    { name: 'Thomas', lang: 'fr-FR', localService: true },
+    { name: 'Amélie', lang: 'fr-CA', localService: true },
+    { name: 'Audrey (améliorée)', lang: 'fr-FR', localService: true },
+    { name: 'Bad News', lang: 'fr-FR', localService: true },
+    { name: 'Samantha', lang: 'en-US', localService: true },
+  ];
+  assert.equal(pickVoice(voices, 'fr-fr').name, 'Audrey (améliorée)');
+  assert.equal(pickVoice(voices.filter(v => !v.name.startsWith('Audrey')), 'fr-fr').name, 'Amélie');
+  assert.equal(pickVoice([{ name: 'Samantha', lang: 'en-US' }]), null);
+});
