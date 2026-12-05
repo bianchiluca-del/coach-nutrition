@@ -9,7 +9,8 @@
     "build": "vite build",
     "test": "node --test",
     "preview": "vite preview",
-    "deploy": "npm run build && gh-pages -d dist"
+    "deploy": "npm run build && gh-pages -d dist",
+    "voix:pepine": "node scripts/voix/textes.mjs | python3 scripts/voix/generer-voix-pepine.py"
   },
   "dependencies": {
     "@sentry/react": "^10.76.2",

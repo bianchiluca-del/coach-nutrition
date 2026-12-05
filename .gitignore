@@ -27,3 +27,6 @@ dist-ssr
 .env
 .env.local
 .env.*.local
+
+# Modèle de voix (téléchargé, trop lourd pour le dépôt)
+scripts/voix/modele/
