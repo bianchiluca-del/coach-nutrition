@@ -16,8 +16,11 @@ import {
   Check, X, Send, RotateCcw, Loader2, Sparkles, ChevronDown, ChevronUp,
   Plus, Edit3, Trash2, ArrowRight, ArrowUp, ArrowDown, MessageCircle, AlertCircle, Brain,
   Repeat, CheckCircle2, LogOut, Mic, MicOff, Volume2, VolumeX,
-  NotebookPen, UtensilsCrossed, ChefHat, TrendingUp, Ruler, Settings, CalendarDays
+  NotebookPen, UtensilsCrossed, ChefHat, TrendingUp, Ruler, Settings, CalendarDays, HelpCircle
 } from 'lucide-react';
+
+// Fenêtre d'historique lue pour le parcours (série, XP, niveaux).
+const PROGRESSION_WINDOW_DAYS = 180;
 import { supabase } from './lib/supabaseClient';
 import AccountSettings from './components/AccountSettings.jsx';
 import { CreditsBadge, CreditsModal, PaymentNotice, useAiCredits } from './components/AiCredits.jsx';
@@ -29,12 +32,16 @@ import { MacroSummary, MealIcon, MealRecipeStrip, PlanMealCard, planTotals } fro
 import AdherencePanel from './components/AdherencePanel.jsx';
 import SupplementsCard from './components/SupplementsCard.jsx';
 import DailyTipModal from './components/DailyTipModal.jsx';
+import GuidedTour from './components/GuidedTour.jsx';
+import { HIDE_JOURNEY_KEY, JourneyCard, JourneyCelebration, JourneySheet } from './components/DailyJourney.jsx';
+import { buildProgression } from './lib/progression.js';
+import { hasSeenTour, markTourSeen } from './lib/tour.js';
 import { buildPreferences, featuredAvoidLists, mealMacros } from './lib/recipeEngine.js';
 import { buildAdherenceHistory, targetForPlan } from './lib/adherence.js';
 import { deleteFoodFavorite, favoriteToEntry, loadFoodFavorites, saveFoodFavorite } from './lib/foodFavorites';
 import { localDateKey, longDayLabel, previousDateKeys, shortDayLabel } from './lib/date';
 import { transferModeConsumption } from './lib/modeCarryover';
-import { getProgressReport, getProspectPhase, getWeighInAction, getWeighInReminder } from './lib/prospectJourney';
+import { getProgressReport, getProspectPhase, getWeighInAction, getWeighInReminder, isWeighInDay } from './lib/prospectJourney';
 import { buildAiHealthContext, getHealthAdvisory, hasRelevantHealthContext } from './lib/healthContext';
 import { validateAiAnalysis } from './lib/aiActionValidator';
 import {
@@ -3119,6 +3126,9 @@ export default function App({ session, accountProfileId, nutritionProfile, acces
   const [voiceError, setVoiceError] = useState(null);
   const recognitionRef = useRef(null);
   const [tab, setTab] = useState('bilan');
+  const [tourOpen, setTourOpen] = useState(() => !previewMode && Boolean(session) && !hasSeenTour(session));
+  const [journeyOpen, setJourneyOpen] = useState(false);
+  const [journeyHidden, setJourneyHidden] = useState(() => { try { return localStorage.getItem(HIDE_JOURNEY_KEY) === '1'; } catch { return false; } });
   const [rateLimitedUntil, setRateLimitedUntil] = useState(0);
   const [signingOut, setSigningOut] = useState(false);
   const [foodFavorites, setFoodFavorites] = useState([]);
@@ -3933,19 +3943,20 @@ export default function App({ session, accountProfileId, nutritionProfile, acces
   const journalDayKey = localDateKey();
   const journalAvoidLists = useMemo(() => featuredAvoidLists(basePlan, { preferences: recipePreferences, dateKey: journalDayKey }), [currentUserId, recipePreferences, journalDayKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Historique des journées pour le score d'assiduité (14 jours).
+  // Historique des journées : score d'assiduité (14 jours) et parcours (180 jours).
   const [historyRows, setHistoryRows] = useState([]);
   const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyLoaded, setHistoryLoaded] = useState(false);
   const [historyVersion, setHistoryVersion] = useState(0);
   useEffect(() => {
     if (previewMode || !cloudReady || !session?.user?.id || !accountProfileId) return undefined;
     let cancelled = false;
     const [y, m, d] = journalDayKey.split('-').map(Number);
-    const from = new Date(y, m - 1, d - 13);
+    const from = new Date(y, m - 1, d - (PROGRESSION_WINDOW_DAYS - 1));
     const fromDateKey = `${from.getFullYear()}-${String(from.getMonth() + 1).padStart(2, '0')}-${String(from.getDate()).padStart(2, '0')}`;
     setHistoryLoading(true);
-    loadDailyHistory({ userId: session.user.id, profileId: accountProfileId, fromDateKey })
-      .then(rows => { if (!cancelled) setHistoryRows(rows); })
+    loadDailyHistory({ userId: session.user.id, profileId: accountProfileId, fromDateKey, limit: 1000 })
+      .then(rows => { if (!cancelled) { setHistoryRows(rows); setHistoryLoaded(true); } })
       .catch(error => reportAppError(error, { area: 'sync', operation: 'daily_history' }))
       .finally(() => { if (!cancelled) setHistoryLoading(false); });
     return () => { cancelled = true; };
@@ -4026,6 +4037,30 @@ export default function App({ session, accountProfileId, nutritionProfile, acces
       },
     });
   }, [historyRows, usersData, currentProfile, journalDayKey]);
+  const progression = useMemo(() => {
+    if (previewMode) return null;
+    const liveToday = Object.entries(usersData)
+      .filter(([uid]) => USERS[uid]?.profileId === currentProfile)
+      .map(([uid, data]) => ({ dateKey: journalDayKey, modeId: USERS[uid].modeId, plan: data.plan || [], status: data.status || {}, realQty: data.realQty || {} }));
+    const rows = [...historyRows.filter(row => row.dateKey !== journalDayKey), ...liveToday];
+    return buildProgression(rows, {
+      todayKey: journalDayKey,
+      measurements: mesuresData[currentProfile] || [],
+      weighInDays: dateKey => (calibrationForJourney ? isWeighInDay(calibrationForJourney, dateKey) : false),
+      targetForMode: modeId => {
+        const base = USERS[`${currentProfile}-${modeId}`]?.plan;
+        return base ? targetForPlan(base) : null;
+      },
+    });
+  }, [previewMode, historyRows, usersData, currentProfile, journalDayKey, mesuresData, nutritionProfile]); // eslint-disable-line react-hooks/exhaustive-deps
+  const closeTour = () => {
+    setTourOpen(false);
+    if (!previewMode) markTourSeen().catch(error => reportAppError(error, { area: 'onboarding', operation: 'tour_seen' }));
+  };
+  const toggleJourneyHidden = value => {
+    setJourneyHidden(value);
+    try { localStorage.setItem(HIDE_JOURNEY_KEY, value ? '1' : '0'); } catch { /* stockage indisponible */ }
+  };
   const applyRecipeToMeal = (mealId, fitted) => {
     if (!mealId || !fitted?.recipe) return;
     const newItem = {
@@ -4718,6 +4753,9 @@ export default function App({ session, accountProfileId, nutritionProfile, acces
             <p className="text-[13px] text-stone-500">Mode {user.modeLabel} · {pastDay ? `journal du ${longDayLabel(pastDay.dateKey)}` : 'ton journal du jour'}</p>
           </div>
           <div className="flex items-center gap-1">
+            <button type="button" onClick={() => setTourOpen(true)} aria-label="Comment utiliser l’application" title="Comment ça marche ?" className="flex h-11 w-11 items-center justify-center rounded-xl text-stone-500 active:bg-stone-100">
+              <HelpCircle size={18} />
+            </button>
             <button
               type="button"
               onClick={handleSignOut}
@@ -4736,6 +4774,10 @@ export default function App({ session, accountProfileId, nutritionProfile, acces
 
         {/* Profile + Mode Switchers */}
         <ModeSwitcher currentProfile={currentProfile} currentMode={currentMode} onSelect={handleModeSwitch} />
+        {progression && !journeyHidden && <JourneyCard progression={progression} onOpen={() => setJourneyOpen(true)} />}
+        {progression && journeyHidden && (
+          <button type="button" onClick={() => setJourneyOpen(true)} className="mb-3 flex min-h-11 w-full items-center justify-center rounded-xl border border-stone-200 bg-white text-xs font-semibold text-stone-500">🔥 Série {progression.streak} · Niveau {progression.level.level} — voir mon parcours</button>
+        )}
 
         {pendingModeId && (
           <div className="fixed inset-0 z-[80] flex items-end justify-center bg-slate-950/45 p-3 sm:items-center" role="dialog" aria-modal="true" aria-labelledby="mode-switch-title">
@@ -5250,7 +5292,7 @@ export default function App({ session, accountProfileId, nutritionProfile, acces
       {activeSection === 'settings' && (
         previewMode
           ? <div className="rounded-2xl border border-violet-200 bg-white p-5 text-center shadow-sm"><h2 className="font-black text-slate-900">Réglages du prospect</h2><p className="mt-2 text-sm text-slate-600">Les réglages de compte sont volontairement désactivés dans l’aperçu pour protéger ton compte coach.</p><button type="button" onClick={onExitPreview} className="mt-4 min-h-12 w-full rounded-xl bg-violet-600 px-4 font-black text-white">Retour à mon compte Luca</button></div>
-          : <AccountSettings session={session} profileName={BASE_PROFILE[accountProfileId]?.name} syncState={syncState} onSignOut={handleSignOut} signingOut={signingOut} isCoach={accessContext?.is_coach} onOpenCoach={() => setActiveSection('coach')} onOpenCredits={() => { aiCredits.refresh(); setCreditsModal('manual'); }} />
+          : <AccountSettings session={session} profileName={BASE_PROFILE[accountProfileId]?.name} syncState={syncState} onSignOut={handleSignOut} signingOut={signingOut} isCoach={accessContext?.is_coach} onOpenCoach={() => setActiveSection('coach')} onOpenCredits={() => { aiCredits.refresh(); setCreditsModal('manual'); }} onOpenTour={() => setTourOpen(true)} />
       )}
       {activeSection === 'coach' && accessContext?.is_coach && (
         <CoachDashboard onBack={() => setActiveSection('settings')} />
@@ -5299,7 +5341,20 @@ export default function App({ session, accountProfileId, nutritionProfile, acces
       <DailyTipModal
         questionnaire={questionnaire}
         dateKey={journalDayKey}
-        blocked={Boolean((weighInReminder && cloudReady && !reminderAcknowledged) || pendingAiHealthRequest || scannerTarget || showAdmin || !cloudReady)}
+        blocked={Boolean((weighInReminder && cloudReady && !reminderAcknowledged) || pendingAiHealthRequest || scannerTarget || showAdmin || !cloudReady || tourOpen || journeyOpen)}
+      />
+      <JourneySheet progression={progression} open={journeyOpen} onClose={() => setJourneyOpen(false)} hidden={journeyHidden} onToggleHidden={toggleJourneyHidden} />
+      <JourneyCelebration
+        progression={cloudReady && historyLoaded ? progression : null}
+        todayKey={journalDayKey}
+        blocked={Boolean(tourOpen || journeyOpen || scannerTarget || pendingAiHealthRequest || (weighInReminder && !reminderAcknowledged))}
+      />
+      <GuidedTour
+        open={tourOpen}
+        onClose={closeTour}
+        firstName={BASE_PROFILE[accountProfileId]?.name}
+        modes={(MODES_BY_PROFILE[currentProfile] || []).map(mode => mode.label)}
+        weighInLabels={prospectPhase?.weighInLabels}
       />
       <BottomNav active={activeSection} onChange={setActiveSection} />
       {showAdmin && (
