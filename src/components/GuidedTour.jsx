@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Hand, Volume2, VolumeX, X } from 'lucide-react';
 import Mascot from './Mascot.jsx';
+import { speak, stopVoice, voiceSupported } from '../lib/voice.js';
 
 // ---------------------------------------------------------------------------
 // Visite guidée : Pépin se déplace dans la VRAIE interface, met en lumière
@@ -113,30 +114,6 @@ export function buildTourSteps({ firstName, modes = [], weighInLabels = ['lundi'
   ];
 }
 
-// --- Voix (celle du téléphone) ---------------------------------------------
-export const voiceSupported = () => typeof window !== 'undefined' && 'speechSynthesis' in window && typeof window.SpeechSynthesisUtterance !== 'undefined';
-function pickFrenchVoice() {
-  const voices = window.speechSynthesis.getVoices() || [];
-  const french = voices.filter(voice => /^fr([-_]|$)/i.test(voice.lang));
-  const lang = (navigator.language || '').toLowerCase();
-  const region = lang.startsWith('fr-ca') ? /fr[-_]ca/i : /fr[-_]fr/i;
-  return french.find(voice => /premium|enhanced|amélie|amelie|thomas|google/i.test(voice.name) && region.test(voice.lang))
-    || french.find(voice => region.test(voice.lang))
-    || french[0]
-    || null;
-}
-function speak(text) {
-  if (!voiceSupported()) return;
-  window.speechSynthesis.cancel();
-  const utterance = new window.SpeechSynthesisUtterance(text);
-  const voice = pickFrenchVoice();
-  if (voice) utterance.voice = voice;
-  utterance.lang = voice?.lang || 'fr-FR';
-  utterance.rate = 1.04;
-  utterance.pitch = 1.15;
-  window.speechSynthesis.speak(utterance);
-}
-const stopVoice = () => { if (voiceSupported()) window.speechSynthesis.cancel(); };
 const spokenText = step => [step.title, step.what, step.why && `Pourquoi ? ${step.why}`, step.how && `Comment ? ${step.how}`]
   .filter(Boolean).join(' ').replace(/[«»]/g, '').replace(/1 toucher/g, 'un toucher');
 
