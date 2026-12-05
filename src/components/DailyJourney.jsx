@@ -32,7 +32,7 @@ function QuestChip({ quest }) {
 export function LowIntakeNote({ className = 'mb-3 rounded-2xl border border-sky-200' }) {
   return (
     <div className={`bg-sky-50 px-3 py-3 text-[12.5px] leading-relaxed text-sky-900 ${className}`} role="note">
-      <p className="font-bold">Pépin a remarqué quelque chose</p>
+      <p className="font-bold">Pépine a remarqué quelque chose</p>
       <p className="mt-0.5">Ces derniers jours, tu as noté nettement moins que ton plan. Si c’est un oubli de saisie, pas de souci. Sinon, sache que manger moins ne fait pas progresser plus vite : ton plan est calculé pour ta santé et ton énergie. Parles-en à ton coach, il est là pour ajuster avec toi.</p>
     </div>
   );
@@ -78,7 +78,7 @@ export function JourneyCard({ progression, onOpen, lowIntake = false }) {
   );
 }
 
-// Écran complet : le chemin de Pépin, les badges et les règles.
+// Écran complet : le chemin de Pépine, les badges et les règles.
 export function JourneySheet({ progression, open, onClose, hidden, onToggleHidden }) {
   if (!open || !progression) return null;
   const { level, streak, bestStreak, jokers, nextJokerIn, badges, lastDays, totalXp } = progression;
@@ -98,7 +98,7 @@ export function JourneySheet({ progression, open, onClose, hidden, onToggleHidde
         <div className="flex items-start justify-between gap-3">
           <div>
             <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-stone-500">Monde {level.worldIndex + 1} · {level.world.name}</p>
-            <h2 id="journey-title" className="mt-1 text-2xl font-bold text-stone-900">Le parcours de Pépin</h2>
+            <h2 id="journey-title" className="mt-1 text-2xl font-bold text-stone-900">Le parcours de Pépine</h2>
           </div>
           <button type="button" onClick={onClose} aria-label="Fermer" className="-mr-2 flex h-11 w-11 items-center justify-center rounded-full text-stone-400"><X size={20} /></button>
         </div>
@@ -175,7 +175,7 @@ export function JourneySheet({ progression, open, onClose, hidden, onToggleHidde
             <li>🔥 <strong>Série</strong> : un jour compte dès que tu coches un aliment ou notes ta pesée. Pas besoin d’une journée parfaite.</li>
             <li>🛡️ <strong>Jokers</strong> : 1 joker tous les 7 jours actifs (2 au maximum). Un oubli utilise un joker au lieu de casser ta série.</li>
             <li>✨ <strong>XP</strong> : +{XP_RULES.dayActive} pour la journée, +{XP_RULES.perMeal} par repas suivi, +{XP_RULES.goodScore} si ton score atteint 70 (+{XP_RULES.greatScore} dès 85), +{XP_RULES.weighIn} par pesée, +{XP_RULES.fullDay} si les 3 quêtes sont faites.</li>
-            <li>🌱 <strong>Pépin</strong> avance d’une étape à chaque niveau et change d’allure à chaque monde.</li>
+            <li>🌱 <strong>Pépine</strong> avance d’une étape à chaque niveau et change d’allure à chaque monde.</li>
             <li>⚖️ Manger moins que ton plan ne fait <strong>jamais</strong> gagner plus de points : le score récompense le fait de suivre ton plan, dans les deux sens.</li>
           </ul>
         </details>
@@ -221,7 +221,7 @@ export function JourneyCelebration({ progression, todayKey, blocked = false }) {
         <p className="mt-3 text-[11px] font-bold uppercase tracking-[0.16em] text-emerald-600">{isLevel ? 'Niveau supérieur' : 'Journée complète'}</p>
         <h2 id="celebration-title" className="mt-1 text-2xl font-bold text-stone-900">{isLevel ? `Niveau ${event.level} !` : '3 quêtes sur 3'}</h2>
         <p className="mt-2 text-sm leading-relaxed text-stone-600">
-          {isLevel ? `Pépin avance sur le chemin « ${event.world.name} ». Ta régularité paie.` : `Bonus de ${XP_RULES.fullDay} XP. Reviens demain, Pépin t’attend.`}
+          {isLevel ? `Pépine avance sur le chemin « ${event.world.name} ». Ta régularité paie.` : `Bonus de ${XP_RULES.fullDay} XP. Reviens demain, Pépine t’attend.`}
         </p>
         <button type="button" onClick={() => setEvent(null)} className="mt-5 min-h-12 w-full rounded-2xl bg-stone-900 font-bold text-white">Super</button>
       </div>

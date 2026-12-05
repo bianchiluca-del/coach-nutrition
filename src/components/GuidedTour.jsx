@@ -4,7 +4,7 @@ import Mascot from './Mascot.jsx';
 import { speak, stopVoice, voiceSupported } from '../lib/voice.js';
 
 // ---------------------------------------------------------------------------
-// Visite guidée : Pépin se déplace dans la VRAIE interface, met en lumière
+// Visite guidée : Pépine se déplace dans la VRAIE interface, met en lumière
 // l'élément dont il parle et explique quoi / pourquoi / comment.
 // Voix : synthèse vocale du téléphone (gratuite, aucun token, rien envoyé).
 // ---------------------------------------------------------------------------
@@ -18,8 +18,8 @@ export function buildTourSteps({ firstName, modes = [], weighInLabels = ['lundi'
   return [
     {
       id: 'hello',
-      title: firstName ? `Salut ${firstName}, moi c’est Pépin !` : 'Salut, moi c’est Pépin !',
-      what: 'Je suis ton guide. Je vais te montrer où se trouve chaque chose, à quoi elle sert et comment l’utiliser.',
+      title: firstName ? `Salut ${firstName}, moi c’est Pépine !` : 'Salut, moi c’est Pépine !',
+      what: 'Je suis ta guide. Je vais te montrer où se trouve chaque chose, à quoi elle sert et comment l’utiliser.',
       how: 'Ça prend une minute. Tu peux couper ma voix avec le haut-parleur.',
     },
     {
@@ -170,7 +170,7 @@ export default function GuidedTour({ open, onClose, firstName, modes, weighInLab
     setRect({ top: box.top, left: box.left, width: box.width, height: box.height });
   }, []);
 
-  // Pépin « marche » jusqu'à l'élément : défilement doux, puis mesure.
+  // Pépine « marche » jusqu'à l'élément : défilement doux, puis mesure.
   useLayoutEffect(() => {
     if (!open) return undefined;
     const element = findTarget(step);
@@ -258,7 +258,7 @@ export default function GuidedTour({ open, onClose, firstName, modes, weighInLab
         </div>
       )}
 
-      {/* Pépin se déplace d'un élément à l'autre */}
+      {/* Pépine se déplace d'un élément à l'autre */}
       <div className="pointer-events-none absolute transition-all duration-500 ease-out" style={pepinStyle}>
         <Mascot stage={stage} mood="happy" size={pepinSize} bounce />
       </div>
@@ -270,7 +270,7 @@ export default function GuidedTour({ open, onClose, firstName, modes, weighInLab
         <div className="flex items-start justify-between gap-2">
           <h2 id="tour-title" className="pt-1 text-[17px] font-bold leading-snug text-stone-900">{step.title}</h2>
           <div className="-mr-2 -mt-1 flex shrink-0">
-            {voiceSupported() && <button type="button" onClick={toggleVoice} aria-label={voiceOn ? 'Couper la voix de Pépin' : 'Activer la voix de Pépin'} className="flex h-10 w-10 items-center justify-center rounded-full text-stone-500">{voiceOn ? <Volume2 size={18} /> : <VolumeX size={18} />}</button>}
+            {voiceSupported() && <button type="button" onClick={toggleVoice} aria-label={voiceOn ? 'Couper la voix de Pépine' : 'Activer la voix de Pépine'} className="flex h-10 w-10 items-center justify-center rounded-full text-stone-500">{voiceOn ? <Volume2 size={18} /> : <VolumeX size={18} />}</button>}
             <button type="button" onClick={finish} aria-label="Fermer la visite" className="flex h-10 w-10 items-center justify-center rounded-full text-stone-400"><X size={18} /></button>
           </div>
         </div>

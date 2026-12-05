@@ -100,10 +100,10 @@ export function reminderMessage(kind, streak = 0) {
     return { title: 'Pesée du matin ⚖️', body: 'Au réveil, à jeun, après les toilettes. Note-la dans Mesures, si ce n’est pas déjà fait.', url: './?section=mesures', tag: 'morning-weigh' };
   }
   if (kind === 'test') {
-    return { title: 'Coucou, c’est Pépin 🌱', body: 'Les rappels fonctionnent. À ce soir !', url: './', tag: 'test' };
+    return { title: 'Coucou, c’est Pépine 🌱', body: 'Les rappels fonctionnent. À ce soir !', url: './', tag: 'test' };
   }
   if (streak > 0) {
-    return { title: `🔥 Ta série de ${streak} jour${streak > 1 ? 's' : ''} t’attend`, body: 'Coche ton premier aliment du jour, même un seul suffit. Pépin s’occupe du reste.', url: './', tag: 'evening-streak' };
+    return { title: `🔥 Ta série de ${streak} jour${streak > 1 ? 's' : ''} t’attend`, body: 'Coche ton premier aliment du jour, même un seul suffit. Pépine s’occupe du reste.', url: './', tag: 'evening-streak' };
   }
-  return { title: 'Pépin t’attend 🌱', body: 'Note ce que tu as mangé aujourd’hui : même un seul repas compte.', url: './', tag: 'evening-streak' };
+  return { title: 'Pépine t’attend 🌱', body: 'Note ce que tu as mangé aujourd’hui : même un seul repas compte.', url: './', tag: 'evening-streak' };
 }

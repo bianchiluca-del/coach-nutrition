@@ -10,7 +10,7 @@ function IosInstallSteps() {
     <ol className="mt-3 space-y-2 text-[13px] text-slate-700">
       <li className="flex items-center gap-2 rounded-xl bg-slate-50 p-2.5"><span className="font-black text-violet-600">1</span> Dans Safari, touche <Share size={16} className="shrink-0 text-sky-600" aria-label="Partager" /> en bas de l’écran.</li>
       <li className="flex items-center gap-2 rounded-xl bg-slate-50 p-2.5"><span className="font-black text-violet-600">2</span> Choisis <PlusSquare size={16} className="shrink-0" aria-hidden="true" /> <strong>Sur l’écran d’accueil</strong>, puis Ajouter.</li>
-      <li className="flex items-center gap-2 rounded-xl bg-slate-50 p-2.5"><span className="font-black text-violet-600">3</span> Ouvre Coach Nutrition depuis l’icône Pépin et reviens ici.</li>
+      <li className="flex items-center gap-2 rounded-xl bg-slate-50 p-2.5"><span className="font-black text-violet-600">3</span> Ouvre Coach Nutrition depuis l’icône Pépine et reviens ici.</li>
     </ol>
   );
 }
@@ -49,7 +49,7 @@ export default function RemindersCard({ userId, weighDays, variant = 'settings',
     const row = await enableReminders(userId, form, { weighDays });
     setSettings(row);
     onDone?.('enabled');
-  }, 'Rappels activés. Pépin te fera signe au bon moment.');
+  }, 'Rappels activés. Pépine te fera signe au bon moment.');
 
   if (variant === 'prompt') {
     if (!loaded || settings || availability === 'unsupported' || availability === 'denied') return null;
