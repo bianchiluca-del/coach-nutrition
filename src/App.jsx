@@ -16,7 +16,7 @@ import {
   Check, X, Send, RotateCcw, Loader2, Sparkles, ChevronDown, ChevronUp,
   Plus, Edit3, Trash2, ArrowRight, ArrowUp, ArrowDown, MessageCircle, AlertCircle, Brain,
   Repeat, CheckCircle2, LogOut, Mic, MicOff, Volume2, VolumeX,
-  NotebookPen, UtensilsCrossed, ChefHat, TrendingUp, Ruler, Settings, CalendarDays, HelpCircle
+  NotebookPen, UtensilsCrossed, ChefHat, TrendingUp, Ruler, Settings, CalendarDays, HelpCircle, ChevronRight
 } from 'lucide-react';
 
 // Fenêtre d'historique lue pour le parcours (série, XP, niveaux).
@@ -2684,6 +2684,7 @@ const BottomNav = ({ active, onChange }) => {
   const items = [
     { id: 'journal', Icon: NotebookPen, label: 'Journal' },
     { id: 'plan', Icon: UtensilsCrossed, label: 'Plan' },
+    { id: 'semaine', Icon: CalendarDays, label: 'Semaine' },
     { id: 'recettes', Icon: ChefHat, label: 'Recettes' },
     { id: 'suivi', Icon: TrendingUp, label: 'Suivi' },
     { id: 'mesures', Icon: Ruler, label: 'Mesures' },
@@ -2732,34 +2733,36 @@ function mealProgress(liveMeal, status, realQty, baseMeal) {
 }
 
 // ===== PLAN ALIMENTAIRE VIEW =====
-const PLAN_VIEW_KEY = 'coach-nutrition:plan-view';
-const PlanAlimView = ({ currentProfile, currentModeId, preferences, onUseRecipe, questionnaire, livePlan = [], liveStatus = {}, liveRealQty = {}, consumed, target, remaining, onMealState, weekStorageKey }) => {
+// ===== MA SEMAINE (planif + liste de courses) =====
+const WeekView = ({ currentProfile, currentModeId, preferences, weekStorageKey }) => {
   const modes = MODES_BY_PROFILE[currentProfile] || [];
-  // « Aujourd'hui » ou « Ma semaine » (le choix est retenu pour la prochaine visite).
-  const [view, setView] = useState(() => { try { return localStorage.getItem(PLAN_VIEW_KEY) === 'week' ? 'week' : 'today'; } catch { return 'today'; } });
-  const switchView = next => { setView(next); try { localStorage.setItem(PLAN_VIEW_KEY, next); } catch {} };
   const planForMode = modeId => (USERS[`${currentProfile}-${modeId}`]?.plan || []).map(m => ({ ...m, items: m.items.filter(i => !i.aiAdded) }));
-  const viewSwitch = (
-    <div className="grid grid-cols-2 gap-1 rounded-2xl border border-stone-200 bg-white p-1" role="tablist" aria-label="Affichage du plan">
-      {[['today', 'Aujourd’hui'], ['week', 'Ma semaine']].map(([id, label]) => (
-        <button key={id} type="button" role="tab" aria-selected={view === id} data-tour={id === 'week' ? 'plan-week' : undefined} onClick={() => switchView(id)}
-          className={`min-h-11 rounded-xl text-sm font-bold transition-colors ${view === id ? 'bg-stone-900 text-white shadow-sm' : 'text-stone-500'}`}>{label}</button>
-      ))}
+  return (
+    <div className="space-y-4">
+      <div className="px-1 pb-1 pt-2">
+        <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-stone-500">Planif de la semaine</p>
+        <h2 className="mt-1 font-display text-[26px] font-semibold leading-tight text-stone-900">Planifie ta semaine</h2>
+        <p className="mt-1 text-sm text-stone-500">Prévois tes repas, ta liste de courses se fait toute seule.</p>
+      </div>
+      <WeekPlanner storageKey={weekStorageKey} modes={modes} defaultModeId={currentModeId} planForMode={planForMode} preferences={preferences} />
     </div>
   );
-  if (view === 'week') {
-    return (
-      <div className="space-y-4">
-        <div className="px-1 pb-1 pt-2">
-          <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-stone-500">Planif de la semaine</p>
-          <h2 className="mt-1 font-display text-[26px] font-semibold leading-tight text-stone-900">Ma semaine</h2>
-          <p className="mt-1 text-sm text-stone-500">Prévois tes repas, ta liste de courses se fait toute seule.</p>
-        </div>
-        {viewSwitch}
-        <WeekPlanner storageKey={weekStorageKey} modes={modes} defaultModeId={currentModeId} planForMode={planForMode} preferences={preferences} />
-      </div>
-    );
-  }
+};
+
+// Raccourci bien visible vers « Ma semaine ».
+const PlanWeekButton = ({ onOpen }) => (
+  <button type="button" onClick={onOpen} data-tour="plan-week" className="flex w-full items-center gap-3 rounded-3xl bg-gradient-to-r from-emerald-400 to-cyan-400 p-4 text-left text-stone-950 shadow-[0_12px_30px_rgba(16,185,129,0.25)] active:scale-[0.99]">
+    <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-stone-950/10"><CalendarDays size={24} /></span>
+    <span className="min-w-0 flex-1">
+      <span className="block text-base font-extrabold">Planifier ma semaine</span>
+      <span className="block text-xs font-semibold text-stone-900/70">7 jours de repas en un tap + ta liste de courses</span>
+    </span>
+    <ChevronRight size={22} className="shrink-0" />
+  </button>
+);
+
+const PlanAlimView = ({ currentProfile, currentModeId, preferences, onUseRecipe, questionnaire, livePlan = [], liveStatus = {}, liveRealQty = {}, consumed, target, remaining, onMealState, weekStorageKey, onOpenWeek }) => {
+  const viewSwitch = onOpenWeek ? <PlanWeekButton onOpen={onOpenWeek} /> : null;
   return <PlanTodayView {...{ currentProfile, currentModeId, preferences, onUseRecipe, questionnaire, livePlan, liveStatus, liveRealQty, consumed, target, remaining, onMealState, weekStorageKey, viewSwitch }} />;
 };
 
@@ -3177,7 +3180,7 @@ export default function App({ session, accountProfileId, nutritionProfile, acces
   const [activeSection, setActiveSection] = useState(() => {
     try {
       const wanted = new URLSearchParams(window.location.search).get('section');
-      return ['journal', 'plan', 'recettes', 'suivi', 'mesures', 'settings'].includes(wanted) ? wanted : 'journal';
+      return ['journal', 'plan', 'semaine', 'recettes', 'suivi', 'mesures', 'settings'].includes(wanted) ? wanted : 'journal';
     } catch { return 'journal'; }
   });
   const [showAdmin, setShowAdmin] = useState(false);
@@ -5362,7 +5365,10 @@ export default function App({ session, accountProfileId, nutritionProfile, acces
       {/* Additional sections : même largeur que le Journal (lisible sur grand écran) */}
       <div className="mx-auto max-w-3xl">
       {activeSection === 'plan' && (
-        <div className="pt-2"><PlanAlimView currentProfile={currentProfile} currentModeId={currentMode} preferences={recipePreferences} onUseRecipe={applyRecipeToMeal} questionnaire={questionnaire} livePlan={plan} liveStatus={status} liveRealQty={realQty} consumed={consumed} target={target} remaining={remaining} onMealState={setMealState} weekStorageKey={`week-plan-${session?.user?.id || 'local'}-${currentProfile}`} /></div>
+        <div className="pt-2"><PlanAlimView currentProfile={currentProfile} currentModeId={currentMode} preferences={recipePreferences} onUseRecipe={applyRecipeToMeal} questionnaire={questionnaire} livePlan={plan} liveStatus={status} liveRealQty={realQty} consumed={consumed} target={target} remaining={remaining} onMealState={setMealState} weekStorageKey={`week-plan-${session?.user?.id || 'local'}-${currentProfile}`} onOpenWeek={() => { setActiveSection('semaine'); window.scrollTo({ top: 0 }); }} /></div>
+      )}
+      {activeSection === 'semaine' && (
+        <div className="pt-2"><WeekView currentProfile={currentProfile} currentModeId={currentMode} preferences={recipePreferences} weekStorageKey={`week-plan-${session?.user?.id || 'local'}-${currentProfile}`} /></div>
       )}
       {activeSection === 'recettes' && (
         <RecipeCalculator plan={plan} basePlan={basePlan} status={status} consumed={consumed} dayTarget={target} preferences={recipePreferences} onUseRecipe={applyRecipeToMeal} />
