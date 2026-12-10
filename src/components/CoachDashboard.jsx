@@ -3,6 +3,9 @@ import { ArrowLeft, Check, Clipboard, Eye, KeyRound, Loader2, RefreshCw, ShieldC
 import { canDeleteInvite, createBetaInvite, deleteBetaInvite, loadCoachBetaDashboard, revokeBetaInvite } from '../lib/betaAccess';
 import CoachClientFile from './CoachClientFile';
 
+// Doit rester égal à la limite de public.coach_create_beta_invite (Supabase).
+export const BETA_SEATS = 30;
+
 const formatDate = value => value ? new Date(value).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : '—';
 
 const statusConfig = {
@@ -85,9 +88,9 @@ export default function CoachDashboard({ onBack }) {
       </div>
 
       <header className="rounded-3xl bg-gradient-to-br from-slate-950 to-violet-950 p-5 text-white shadow-lg">
-        <div className="flex items-center gap-3"><div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white/10"><ShieldCheck size={22} /></div><div><p className="text-xs font-bold uppercase tracking-widest text-violet-200">Pilotage privé</p><h1 className="text-xl font-black">Bêta · 10 prospects</h1></div></div>
+        <div className="flex items-center gap-3"><div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white/10"><ShieldCheck size={22} /></div><div><p className="text-xs font-bold uppercase tracking-widest text-violet-200">Pilotage privé</p><h1 className="text-xl font-black">Bêta · {BETA_SEATS} prospects</h1></div></div>
         <div className="mt-5 grid grid-cols-3 gap-2 text-center">
-          {[['Places', `${stats.total}/10`], ['Actifs', stats.active], ['Onboardés', stats.onboarded]].map(([name, value]) => <div key={name} className="rounded-2xl bg-white/10 p-3"><p className="text-xl font-black">{value}</p><p className="text-[10px] uppercase tracking-wide text-violet-200">{name}</p></div>)}
+          {[['Places', `${stats.total}/${BETA_SEATS}`], ['Actifs', stats.active], ['Onboardés', stats.onboarded]].map(([name, value]) => <div key={name} className="rounded-2xl bg-white/10 p-3"><p className="text-xl font-black">{value}</p><p className="text-[10px] uppercase tracking-wide text-violet-200">{name}</p></div>)}
         </div>
       </header>
 

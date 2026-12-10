@@ -2684,7 +2684,7 @@ const BottomNav = ({ active, onChange }) => {
   const items = [
     { id: 'journal', Icon: NotebookPen, label: 'Journal' },
     { id: 'plan', Icon: UtensilsCrossed, label: 'Plan' },
-    { id: 'semaine', Icon: CalendarDays, label: 'Semaine' },
+    { id: 'semaine', Icon: CalendarDays, label: 'Batch' },
     { id: 'recettes', Icon: ChefHat, label: 'Recettes' },
     { id: 'suivi', Icon: TrendingUp, label: 'Suivi' },
     { id: 'mesures', Icon: Ruler, label: 'Mesures' },
@@ -2740,8 +2740,8 @@ const WeekView = ({ currentProfile, currentModeId, preferences, weekStorageKey }
   return (
     <div className="space-y-4">
       <div className="px-1 pb-1 pt-2">
-        <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-stone-500">Planif de la semaine</p>
-        <h2 className="mt-1 font-display text-[26px] font-semibold leading-tight text-stone-900">Planifie ta semaine</h2>
+        <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-stone-500">Planifie ta semaine</p>
+        <h2 className="mt-1 font-display text-[26px] font-semibold leading-tight text-stone-900">Batch cooking</h2>
         <p className="mt-1 text-sm text-stone-500">Prévois tes repas, ta liste de courses se fait toute seule.</p>
       </div>
       <WeekPlanner storageKey={weekStorageKey} modes={modes} defaultModeId={currentModeId} planForMode={planForMode} preferences={preferences} />
@@ -2754,7 +2754,7 @@ const PlanWeekButton = ({ onOpen }) => (
   <button type="button" onClick={onOpen} data-tour="plan-week" className="flex w-full items-center gap-3 rounded-3xl bg-gradient-to-r from-emerald-400 to-cyan-400 p-4 text-left text-stone-950 shadow-[0_12px_30px_rgba(16,185,129,0.25)] active:scale-[0.99]">
     <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-stone-950/10"><CalendarDays size={24} /></span>
     <span className="min-w-0 flex-1">
-      <span className="block text-base font-extrabold">Planifier ma semaine</span>
+      <span className="block text-base font-extrabold">Batch cooking · planifier ma semaine</span>
       <span className="block text-xs font-semibold text-stone-900/70">7 jours de repas en un tap + ta liste de courses</span>
     </span>
     <ChevronRight size={22} className="shrink-0" />
