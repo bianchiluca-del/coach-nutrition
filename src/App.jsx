@@ -33,6 +33,8 @@ import WeekPlanner, { plannedForDay } from './components/WeekPlanner.jsx';
 import AdherencePanel from './components/AdherencePanel.jsx';
 import SupplementsCard from './components/SupplementsCard.jsx';
 import DailyTipModal from './components/DailyTipModal.jsx';
+import AnnouncementModal from './components/AnnouncementModal.jsx';
+import { nextAnnouncement, readSeenAnnouncements } from './lib/announcements.js';
 import GuidedTour from './components/GuidedTour.jsx';
 import { HIDE_JOURNEY_KEY, JourneyCard, JourneyCelebration, JourneySheet, LowIntakeNote } from './components/DailyJourney.jsx';
 import { buildProgression } from './lib/progression.js';
@@ -5428,10 +5430,16 @@ export default function App({ session, accountProfileId, nutritionProfile, acces
           </div>
         </div>
       )}
+      <AnnouncementModal
+        todayKey={journalDayKey}
+        stage={progression?.level?.world?.stage || 0}
+        onOpenSection={section => { setActiveSection(section); window.scrollTo({ top: 0 }); }}
+        blocked={Boolean(previewMode || (weighInReminder && cloudReady && !reminderAcknowledged) || pendingAiHealthRequest || scannerTarget || showAdmin || !cloudReady || tourOpen || journeyOpen)}
+      />
       <DailyTipModal
         questionnaire={questionnaire}
         dateKey={journalDayKey}
-        blocked={Boolean((weighInReminder && cloudReady && !reminderAcknowledged) || pendingAiHealthRequest || scannerTarget || showAdmin || !cloudReady || tourOpen || journeyOpen)}
+        blocked={Boolean(nextAnnouncement({ seen: readSeenAnnouncements(), todayKey: journalDayKey }) || (weighInReminder && cloudReady && !reminderAcknowledged) || pendingAiHealthRequest || scannerTarget || showAdmin || !cloudReady || tourOpen || journeyOpen)}
       />
       <JourneySheet progression={progression} open={journeyOpen} onClose={() => setJourneyOpen(false)} hidden={journeyHidden} onToggleHidden={toggleJourneyHidden} />
       <JourneyCelebration
