@@ -29,6 +29,7 @@ import CoachDashboard from './components/CoachDashboard.jsx';
 import ClientCoachAccess from './components/ClientCoachAccess.jsx';
 import RecipeCalculator from './components/RecipeCalculator.jsx';
 import { MacroSummary, MealIcon, MealRecipeStrip, PlanMealCard, planTotals } from './components/RecipeKit.jsx';
+import WeekPlanner, { plannedForDay } from './components/WeekPlanner.jsx';
 import AdherencePanel from './components/AdherencePanel.jsx';
 import SupplementsCard from './components/SupplementsCard.jsx';
 import DailyTipModal from './components/DailyTipModal.jsx';
@@ -2731,7 +2732,38 @@ function mealProgress(liveMeal, status, realQty, baseMeal) {
 }
 
 // ===== PLAN ALIMENTAIRE VIEW =====
-const PlanAlimView = ({ currentProfile, currentModeId, preferences, onUseRecipe, questionnaire, livePlan = [], liveStatus = {}, liveRealQty = {}, consumed, target, remaining, onMealState }) => {
+const PLAN_VIEW_KEY = 'coach-nutrition:plan-view';
+const PlanAlimView = ({ currentProfile, currentModeId, preferences, onUseRecipe, questionnaire, livePlan = [], liveStatus = {}, liveRealQty = {}, consumed, target, remaining, onMealState, weekStorageKey }) => {
+  const modes = MODES_BY_PROFILE[currentProfile] || [];
+  // « Aujourd'hui » ou « Ma semaine » (le choix est retenu pour la prochaine visite).
+  const [view, setView] = useState(() => { try { return localStorage.getItem(PLAN_VIEW_KEY) === 'week' ? 'week' : 'today'; } catch { return 'today'; } });
+  const switchView = next => { setView(next); try { localStorage.setItem(PLAN_VIEW_KEY, next); } catch {} };
+  const planForMode = modeId => (USERS[`${currentProfile}-${modeId}`]?.plan || []).map(m => ({ ...m, items: m.items.filter(i => !i.aiAdded) }));
+  const viewSwitch = (
+    <div className="grid grid-cols-2 gap-1 rounded-2xl border border-stone-200 bg-white p-1" role="tablist" aria-label="Affichage du plan">
+      {[['today', 'Aujourd’hui'], ['week', 'Ma semaine']].map(([id, label]) => (
+        <button key={id} type="button" role="tab" aria-selected={view === id} data-tour={id === 'week' ? 'plan-week' : undefined} onClick={() => switchView(id)}
+          className={`min-h-11 rounded-xl text-sm font-bold transition-colors ${view === id ? 'bg-stone-900 text-white shadow-sm' : 'text-stone-500'}`}>{label}</button>
+      ))}
+    </div>
+  );
+  if (view === 'week') {
+    return (
+      <div className="space-y-4">
+        <div className="px-1 pb-1 pt-2">
+          <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-stone-500">Planif de la semaine</p>
+          <h2 className="mt-1 font-display text-[26px] font-semibold leading-tight text-stone-900">Ma semaine</h2>
+          <p className="mt-1 text-sm text-stone-500">Prévois tes repas, ta liste de courses se fait toute seule.</p>
+        </div>
+        {viewSwitch}
+        <WeekPlanner storageKey={weekStorageKey} modes={modes} defaultModeId={currentModeId} planForMode={planForMode} preferences={preferences} />
+      </div>
+    );
+  }
+  return <PlanTodayView {...{ currentProfile, currentModeId, preferences, onUseRecipe, questionnaire, livePlan, liveStatus, liveRealQty, consumed, target, remaining, onMealState, weekStorageKey, viewSwitch }} />;
+};
+
+const PlanTodayView = ({ currentProfile, currentModeId, preferences, onUseRecipe, questionnaire, livePlan = [], liveStatus = {}, liveRealQty = {}, consumed, target, remaining, onMealState, weekStorageKey, viewSwitch }) => {
   const modes = MODES_BY_PROFILE[currentProfile] || [];
   const [selMode, setSelMode] = useState(currentModeId && modes.some(m => m.id === currentModeId) ? currentModeId : (modes[0]?.id || ''));
   const accentGradient = BASE_PROFILE[currentProfile]?.accentGradient || 'from-violet-500 to-indigo-500';
@@ -2742,6 +2774,8 @@ const PlanAlimView = ({ currentProfile, currentModeId, preferences, onUseRecipe,
   const dayKey = localDateKey();
   const canUse = onUseRecipe && selMode === currentModeId;
   const avoidLists = useMemo(() => featuredAvoidLists(plan, { preferences, dateKey: dayKey }), [userId, preferences, dayKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Plats prévus aujourd'hui dans « Ma semaine » : ils passent en tête.
+  const plannedToday = useMemo(() => (weekStorageKey ? plannedForDay(weekStorageKey, dayKey, plan, selMode, currentModeId) : {}), [weekStorageKey, dayKey, userId, currentModeId]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="space-y-4 pb-28">
       <div className="px-1 pb-1 pt-2">
@@ -2749,6 +2783,7 @@ const PlanAlimView = ({ currentProfile, currentModeId, preferences, onUseRecipe,
         <h2 className="mt-1 font-display text-[26px] font-semibold leading-tight text-stone-900">{BASE_PROFILE[currentProfile]?.name ? `Le menu de ${BASE_PROFILE[currentProfile].name}` : 'Plan alimentaire'}</h2>
         <p className="mt-1 text-sm text-stone-500">Des plats calés sur tes besoins, qui changent chaque jour.</p>
       </div>
+      {viewSwitch}
       {modes.length > 1 && (
         <div className="flex gap-2 overflow-x-auto pb-1">
           {modes.map(m => (
@@ -2761,7 +2796,7 @@ const PlanAlimView = ({ currentProfile, currentModeId, preferences, onUseRecipe,
       {canUse && consumed ? <DaySummaryBar consumed={consumed} target={target} remaining={remaining} /> : <MacroSummary values={totals} />}
       {plan.length === 0
         ? <p className="rounded-2xl bg-white p-6 text-center text-sm text-slate-500">Aucun plan pour ce mode.</p>
-        : plan.map(meal => <PlanMealCard key={`${selMode}-${meal.id}`} meal={meal} preferences={preferences} dateKey={dayKey} avoid={avoidLists[meal.id]} onUseRecipe={canUse ? onUseRecipe : null} progress={canUse ? mealProgress(livePlan.find(row => row.id === meal.id), liveStatus, liveRealQty, meal) : null} onMealState={canUse && onMealState ? state => onMealState(meal.id, state) : null} />)}
+        : plan.map(meal => <PlanMealCard key={`${selMode}-${meal.id}`} meal={meal} preferences={preferences} dateKey={dayKey} avoid={avoidLists[meal.id]} planned={plannedToday[meal.id]} onUseRecipe={canUse ? onUseRecipe : null} progress={canUse ? mealProgress(livePlan.find(row => row.id === meal.id), liveStatus, liveRealQty, meal) : null} onMealState={canUse && onMealState ? state => onMealState(meal.id, state) : null} />)}
       <SupplementsCard questionnaire={questionnaire} />
       <p className="px-2 text-center text-[11px] text-stone-400">Légumes, herbes et épices à volonté. Quantités : viandes et poissons crus, féculents cuits.</p>
     </div>
@@ -5327,7 +5362,7 @@ export default function App({ session, accountProfileId, nutritionProfile, acces
       {/* Additional sections : même largeur que le Journal (lisible sur grand écran) */}
       <div className="mx-auto max-w-3xl">
       {activeSection === 'plan' && (
-        <div className="pt-2"><PlanAlimView currentProfile={currentProfile} currentModeId={currentMode} preferences={recipePreferences} onUseRecipe={applyRecipeToMeal} questionnaire={questionnaire} livePlan={plan} liveStatus={status} liveRealQty={realQty} consumed={consumed} target={target} remaining={remaining} onMealState={setMealState} /></div>
+        <div className="pt-2"><PlanAlimView currentProfile={currentProfile} currentModeId={currentMode} preferences={recipePreferences} onUseRecipe={applyRecipeToMeal} questionnaire={questionnaire} livePlan={plan} liveStatus={status} liveRealQty={realQty} consumed={consumed} target={target} remaining={remaining} onMealState={setMealState} weekStorageKey={`week-plan-${session?.user?.id || 'local'}-${currentProfile}`} /></div>
       )}
       {activeSection === 'recettes' && (
         <RecipeCalculator plan={plan} basePlan={basePlan} status={status} consumed={consumed} dayTarget={target} preferences={recipePreferences} onUseRecipe={applyRecipeToMeal} />

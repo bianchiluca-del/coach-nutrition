@@ -261,11 +261,14 @@ function MealProgressRow({ progress, onMealState }) {
   );
 }
 
-export function PlanMealCard({ meal, preferences, dateKey, onUseRecipe, avoid = NO_AVOID, progress = null, onMealState = null }) {
+export function PlanMealCard({ meal, preferences, dateKey, onUseRecipe, avoid = NO_AVOID, progress = null, onMealState = null, planned = null }) {
   const [openRecipe, setOpenRecipe] = useState(null);
   const [showBase, setShowBase] = useState(false);
   const [shift, setShift] = useState(0);
-  const ideas = useMemo(() => ideasForMeal(meal, { preferences, dateKey: `${dateKey}-${shift}`, count: 3, avoid }), [meal, preferences, dateKey, shift, avoid]);
+  const suggested = useMemo(() => ideasForMeal(meal, { preferences, dateKey: `${dateKey}-${shift}`, count: 3, avoid }), [meal, preferences, dateKey, shift, avoid]);
+  // Un plat prévu dans « Ma semaine » reste en avant, tant qu'on ne demande pas d'autres idées.
+  const showPlanned = planned && shift === 0;
+  const ideas = showPlanned ? [planned, ...suggested.filter(idea => idea.recipe.id !== planned.recipe.id)].slice(0, 3) : suggested;
   const macros = mealMacros(meal);
   const featured = ideas[0];
   const items = (meal.items || []).filter(item => !item.aiAdded && !item.suppl);
@@ -288,7 +291,7 @@ export function PlanMealCard({ meal, preferences, dateKey, onUseRecipe, avoid = 
             <RecipeImage recipe={featured.recipe} width={720} rounded="rounded-2xl" className="h-48 w-full sm:h-60" />
             <span className="pointer-events-none absolute inset-0 overflow-hidden rounded-2xl"><span className="ck-scan" /></span>
             <span className="pointer-events-none absolute inset-0 rounded-2xl bg-gradient-to-t from-[rgba(4,6,10,0.95)] via-[rgba(4,6,10,0.2)] to-transparent" />
-            <span className="absolute left-3 top-3 rounded-[10px] border border-white/15 bg-[rgba(4,6,10,0.55)] px-2.5 py-1 font-mono text-[10px] font-semibold tracking-[0.16em] text-[#5cffc8] backdrop-blur-md">IA · CALÉE SUR TES BESOINS</span>
+            <span className="absolute left-3 top-3 rounded-[10px] border border-white/15 bg-[rgba(4,6,10,0.55)] px-2.5 py-1 font-mono text-[10px] font-semibold tracking-[0.16em] text-[#5cffc8] backdrop-blur-md">{showPlanned ? 'PRÉVU DANS TA SEMAINE' : 'IA · CALÉE SUR TES BESOINS'}</span>
             <span className="absolute inset-x-0 bottom-0 p-3.5 text-white">
               <span className="block font-display text-xl font-semibold leading-tight">{featured.recipe.name}</span>
               <span className="mt-1.5 flex flex-wrap items-center gap-2 text-[11px] font-medium text-white/85"><span className="inline-flex items-center gap-1"><Clock size={11} /> {featured.recipe.minutes} min</span><span className="tabular-nums">{featured.totals.cal} kcal</span><FitBadge fit={featured.fit} light /></span>
