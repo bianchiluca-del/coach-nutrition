@@ -25,10 +25,10 @@ function findTarget(step) {
   return isVisible(fallback) ? fallback : null;
 }
 
-export default function GuidedTour({ open, onClose, firstName, modes, weighInLabels, onBeforeStart, stage = 0 }) {
+export default function GuidedTour({ open, onClose, firstName, modes, weighInLabels, onBeforeStart, stage = 0, steps: customSteps = null }) {
   const modesKey = (modes || []).join('|');
   const weighKey = (weighInLabels || []).join('|');
-  const steps = useMemo(() => buildTourSteps({ firstName, modes, weighInLabels }), [firstName, modesKey, weighKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const steps = useMemo(() => customSteps || buildTourSteps({ firstName, modes, weighInLabels }), [customSteps, firstName, modesKey, weighKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const [index, setIndex] = useState(0);
   const [rect, setRect] = useState(null);
   const [voiceOn, setVoiceOn] = useState(() => { try { return localStorage.getItem(VOICE_KEY) !== 'off'; } catch { return true; } });

@@ -102,6 +102,52 @@ export function buildTourSteps({ firstName, modes = [], weighInLabels = ['lundi'
   ];
 }
 
+// Visite « Batch cooking » : Pépine explique la planif de la semaine.
+export function buildBatchTourSteps() {
+  return [
+    {
+      id: 'batch-hello', audio: 'batch-hello',
+      title: 'Bienvenue dans Batch cooking !',
+      text: 'Ici, tu prépares toute ta semaine d’un coup : tes repas et ta liste de courses. Je te montre comment ça marche, en moins d’une minute.',
+    },
+    {
+      id: 'batch-fill', audio: 'batch-fill', target: '[data-tour="batch-fill"]', action: 'tap',
+      title: 'Le bouton magique',
+      text: 'Essaie, touche ce bouton ! Je remplis les sept jours avec des recettes calées sur tes macros. Rien ne te plaît ? Pas grave, tu pourras tout changer.',
+    },
+    {
+      id: 'batch-days', audio: 'batch-days', target: '[data-tour="batch-days"]',
+      title: 'Tes sept jours',
+      text: 'Touche un jour pour voir ses repas. Le petit crochet vert veut dire que la journée est complète.',
+    },
+    {
+      id: 'batch-mode', audio: 'batch-mode', target: '[data-tour="batch-mode"]',
+      title: 'Entraînement ou repos ?',
+      text: 'Choisis le type de chaque journée. Les portions s’adaptent toutes seules, et ta liste de courses aussi.',
+    },
+    {
+      id: 'batch-macros', audio: 'batch-macros', target: '[data-tour="batch-macros"]',
+      title: 'Tes macros, au gramme près',
+      text: 'Ces barres comparent ta journée prévue à ta cible. Si un repas a un peu plus de lipides, le suivant en prévoit un peu moins. Ça s’équilibre tout seul.',
+    },
+    {
+      id: 'batch-slot', audio: 'batch-slot', target: '[data-tour="batch-slot"]',
+      title: 'Un repas, trois boutons',
+      text: '« Changer », pour choisir une autre recette. « Répéter », pour cuisiner une fois et manger plusieurs jours : c’est ça, le batch cooking ! Et « Retirer », si tu manges dehors.',
+    },
+    {
+      id: 'batch-cart', audio: 'batch-cart', target: '[data-tour="batch-cart"]',
+      title: 'Ta liste de courses',
+      text: 'Elle se remplit à chaque repas ajouté, rangée par rayon, avec le riz et les pâtes en poids sec. Au magasin, tu coches au fur et à mesure, et tu peux la partager.',
+    },
+    {
+      id: 'batch-bye', audio: 'batch-bye', target: '[data-tour="batch-help"]',
+      title: 'À toi de jouer !',
+      text: 'Cinq minutes le dimanche, et tu n’as plus à te demander quoi manger de la semaine. Si tu m’oublies, touche ce point d’interrogation, et je reviens tout t’expliquer.',
+    },
+  ];
+}
+
 const withStop = text => (/[.!?…:]$/.test(text.trim()) ? text.trim() : `${text.trim()}.`);
 export const spokenText = step => (step.speech || [withStop(step.title), step.text].filter(Boolean).join(' '))
   .replace(/[«»]/g, '')
@@ -114,5 +160,6 @@ export function tourAudioScript() {
   const entries = new Map();
   const add = steps => steps.forEach(step => { if (step.audio && !entries.has(step.audio)) entries.set(step.audio, spokenText(step)); });
   for (const labels of Object.values(WEIGH_VARIANTS)) add(buildTourSteps({ modes: ['Standard', 'Hard'], weighInLabels: labels }));
+  add(buildBatchTourSteps());
   return [...entries].map(([audio, text]) => ({ audio, text }));
 }

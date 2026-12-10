@@ -123,7 +123,7 @@ export default function WeekPlanner({ storageKey, modes = [], defaultModeId, pla
           <div className="h-2 overflow-hidden rounded-full bg-stone-100"><div className="h-full rounded-full bg-emerald-500 transition-all duration-500" style={{ width: `${totalSlots ? (planned / totalSlots) * 100 : 0}%` }} /></div>
         </div>
         {planned < totalSlots && (
-          <button type="button" onClick={fillWeek} className="mt-3 flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-stone-900 text-[15px] font-bold text-white active:bg-stone-800">
+          <button type="button" data-tour="batch-fill" onClick={fillWeek} className="mt-3 flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-stone-900 text-[15px] font-bold text-white active:bg-stone-800">
             <Sparkles size={18} /> {planned === 0 ? 'Remplir ma semaine automatiquement' : 'Compléter les repas vides'}
           </button>
         )}
@@ -131,7 +131,7 @@ export default function WeekPlanner({ storageKey, modes = [], defaultModeId, pla
       </div>
 
       {/* Jours */}
-      <div className="grid grid-cols-7 gap-1.5" role="tablist" aria-label="Jours de la semaine">
+      <div data-tour="batch-days" className="grid grid-cols-7 gap-1.5" role="tablist" aria-label="Jours de la semaine">
         {days.map((day, index) => {
           const dayPlan = planForDay(day);
           const count = Object.keys(week.meals?.[day] || {}).filter(id => dayPlan.some(meal => meal.id === id)).length;
@@ -163,7 +163,7 @@ export default function WeekPlanner({ storageKey, modes = [], defaultModeId, pla
         </div>
 
         {modes.length > 1 && (
-          <div>
+          <div data-tour="batch-mode">
             <p className="mb-1.5 px-1 text-[11px] font-bold uppercase tracking-[0.12em] text-stone-400">Type de journée</p>
             <div className="flex gap-2 overflow-x-auto pb-1">
               {modes.map(mode => (
@@ -179,12 +179,12 @@ export default function WeekPlanner({ storageKey, modes = [], defaultModeId, pla
         <DayMacros stats={stats} />
 
         {plan.length === 0 && <p className="rounded-2xl bg-white p-6 text-center text-sm text-stone-500">Aucun plan pour ce type de journée.</p>}
-        {plan.map(meal => {
+        {plan.map((meal, mealIndex) => {
           const choice = dayChoices[meal.id];
           const info = fittedDay[meal.id];
           const slotKey = `${selectedDay}:${meal.id}`;
           return (
-            <MealSlot key={slotKey} meal={meal} choice={choice} info={info}
+            <MealSlot key={slotKey} tourTarget={mealIndex === 0} meal={meal} choice={choice} info={info}
               onPick={() => setPicker({ day: selectedDay, meal })}
               onView={() => info?.fitted && setViewing({ fitted: info.fitted, meal })}
               onRemove={() => choose(selectedDay, meal.id, null)}
@@ -201,7 +201,7 @@ export default function WeekPlanner({ storageKey, modes = [], defaultModeId, pla
       <div className="pointer-events-none fixed inset-x-0 z-40 px-4" style={{ bottom: 'calc(84px + env(safe-area-inset-bottom))' }}>
         <div className="mx-auto max-w-lg">
           {toast && <p className="pointer-events-none mx-auto mb-2 w-fit rounded-full bg-stone-900/90 px-3 py-1.5 text-xs font-semibold text-white shadow-lg" role="status">{toast}</p>}
-          <button type="button" onClick={() => setListOpen(true)} disabled={shopping.total === 0}
+          <button type="button" data-tour="batch-cart" onClick={() => setListOpen(true)} disabled={shopping.total === 0}
             className={`pointer-events-auto flex min-h-14 w-full items-center justify-between gap-3 rounded-2xl px-4 text-left font-bold shadow-[0_12px_30px_rgba(0,0,0,0.35)] transition-transform ${shopping.total ? 'bg-emerald-500 text-stone-950' : 'bg-stone-300 text-stone-500'} ${bump ? 'scale-[1.03]' : ''}`}>
             <span className="flex items-center gap-2.5"><ShoppingCart size={20} /> Liste de courses</span>
             <span className="rounded-full bg-stone-950/15 px-2.5 py-0.5 text-sm tabular-nums">{shopping.total ? `${shopping.total} article${shopping.total > 1 ? 's' : ''}` : 'vide'}</span>
@@ -226,7 +226,7 @@ function DayMacros({ stats }) {
   const within = ['p', 'g', 'l'].every(key => Math.abs(stats.planned[key] - stats.target[key]) <= Math.max(6, stats.target[key] * DAY_TOLERANCE));
   const rows = [['p', 'Protéines', 'bg-emerald-600'], ['g', 'Glucides', 'bg-amber-500'], ['l', 'Lipides', 'bg-sky-600']];
   return (
-    <div className="rounded-2xl border border-stone-200 bg-white p-3.5 shadow-sm">
+    <div data-tour="batch-macros" className="rounded-2xl border border-stone-200 bg-white p-3.5 shadow-sm">
       <div className="mb-2.5 flex items-center justify-between gap-2">
         <p className="text-xs font-bold text-stone-700">Macros prévues <span className="font-medium text-stone-400">· {fmt(stats.planned.cal)} / {fmt(stats.target.cal)} kcal</span></p>
         {stats.complete
@@ -250,7 +250,7 @@ function DayMacros({ stats }) {
   );
 }
 
-function MealSlot({ meal, choice, info, onPick, onView, onRemove, repeatOpen, onToggleRepeatPanel, repeatDays, onRepeat }) {
+function MealSlot({ tourTarget = false, meal, choice, info, onPick, onView, onRemove, repeatOpen, onToggleRepeatPanel, repeatDays, onRepeat }) {
   const goal = mealMacros(meal);
   const header = (
     <div className="flex items-center justify-between gap-3">
@@ -260,7 +260,7 @@ function MealSlot({ meal, choice, info, onPick, onView, onRemove, repeatOpen, on
   );
   if (!choice) {
     return (
-      <button type="button" onClick={onPick} className="block w-full rounded-3xl border-2 border-dashed border-stone-300 bg-white/70 p-4 text-left active:bg-stone-50">
+      <button type="button" data-tour={tourTarget ? 'batch-slot' : undefined} onClick={onPick} className="block w-full rounded-3xl border-2 border-dashed border-stone-300 bg-white/70 p-4 text-left active:bg-stone-50">
         {header}
         <span className="mt-3 flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-stone-100 text-sm font-bold text-stone-700"><Plus size={16} /> Choisir un plat</span>
       </button>
@@ -268,7 +268,7 @@ function MealSlot({ meal, choice, info, onPick, onView, onRemove, repeatOpen, on
   }
   const fitted = info?.fitted;
   return (
-    <article className="overflow-hidden rounded-3xl border border-stone-200 bg-white p-4 shadow-sm">
+    <article data-tour={tourTarget ? 'batch-slot' : undefined} className="overflow-hidden rounded-3xl border border-stone-200 bg-white p-4 shadow-sm">
       {header}
       {fitted ? (
         <button type="button" onClick={onView} className="mt-3 flex w-full items-center gap-3 rounded-2xl bg-stone-50 p-2 text-left">
