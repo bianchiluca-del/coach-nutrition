@@ -6,9 +6,10 @@ export const ANNOUNCEMENTS = [
     until: '2027-01-31', // passé cette date, on ne l'annonce plus aux nouveaux arrivants
     badge: 'Nouveau',
     title: 'Planifie ta semaine en un tap',
-    body: 'J’ai une nouveauté pour toi ! Avec la touche « Batch », je prépare tous tes repas de la semaine, calés sur tes macros. Tu changes ce que tu veux, et ta liste de courses se fait toute seule, rangée par rayon.',
+    audio: 'batch-news',
+    body: 'J’ai une nouveauté pour toi ! Avec la touche « Batch », je prépare tous tes repas de la semaine, calés sur tes macros. Tu changes ce que tu veux, et ta liste de courses se fait toute seule, rangée par rayon. Viens, je te montre !',
     points: ['7 jours de repas en un seul tap', 'Ta liste de courses prête pour le magasin', 'Pratique pour le batch cooking : répète un plat sur plusieurs jours'],
-    cta: 'Découvrir',
+    cta: 'Montre-moi, Pépine !',
     section: 'semaine',
   },
 ];

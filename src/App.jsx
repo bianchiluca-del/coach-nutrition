@@ -40,6 +40,9 @@ import { HIDE_JOURNEY_KEY, JourneyCard, JourneyCelebration, JourneySheet, LowInt
 import { buildProgression } from './lib/progression.js';
 import { lowIntakePattern } from './lib/wellbeing.js';
 import { hasSeenTour, markTourSeen } from './lib/tour.js';
+import { buildBatchTourSteps } from './lib/tourSteps.js';
+const BATCH_TOUR_STEPS = buildBatchTourSteps();
+const BATCH_TOUR_KEY = 'coach-nutrition:batch-tour-seen';
 import RemindersCard, { remindersPromptDismissed } from './components/RemindersCard.jsx';
 import { syncReminderSnapshot } from './lib/pushReminders';
 import { buildPreferences, featuredAvoidLists, mealMacros } from './lib/recipeEngine.js';
@@ -2736,14 +2739,19 @@ function mealProgress(liveMeal, status, realQty, baseMeal) {
 
 // ===== PLAN ALIMENTAIRE VIEW =====
 // ===== MA SEMAINE (planif + liste de courses) =====
-const WeekView = ({ currentProfile, currentModeId, preferences, weekStorageKey }) => {
+const WeekView = ({ currentProfile, currentModeId, preferences, weekStorageKey, onHelp }) => {
   const modes = MODES_BY_PROFILE[currentProfile] || [];
   const planForMode = modeId => (USERS[`${currentProfile}-${modeId}`]?.plan || []).map(m => ({ ...m, items: m.items.filter(i => !i.aiAdded) }));
   return (
     <div className="space-y-4">
       <div className="px-1 pb-1 pt-2">
-        <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-stone-500">Planifie ta semaine</p>
-        <h2 className="mt-1 font-display text-[26px] font-semibold leading-tight text-stone-900">Batch cooking</h2>
+        <div className="flex items-start justify-between gap-2">
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-stone-500">Planifie ta semaine</p>
+            <h2 className="mt-1 font-display text-[26px] font-semibold leading-tight text-stone-900">Batch cooking</h2>
+          </div>
+          {onHelp && <button type="button" data-tour="batch-help" onClick={onHelp} aria-label="Pépine m’explique Batch cooking" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-stone-200 bg-white text-stone-600"><HelpCircle size={20} /></button>}
+        </div>
         <p className="mt-1 text-sm text-stone-500">Prévois tes repas, ta liste de courses se fait toute seule.</p>
       </div>
       <WeekPlanner storageKey={weekStorageKey} modes={modes} defaultModeId={currentModeId} planForMode={planForMode} preferences={preferences} />
@@ -3215,6 +3223,8 @@ export default function App({ session, accountProfileId, nutritionProfile, acces
   const recognitionRef = useRef(null);
   const [tab, setTab] = useState('bilan');
   const [tourOpen, setTourOpen] = useState(() => !previewMode && Boolean(session) && !hasSeenTour(session));
+  // Visite « Batch cooking » : s'ouvre seule à la première visite de l'onglet, puis via le « ? ».
+  const [batchTourOpen, setBatchTourOpen] = useState(false);
   const [journeyOpen, setJourneyOpen] = useState(false);
   const [remindersPrompt, setRemindersPrompt] = useState(() => !previewMode && !remindersPromptDismissed());
   const [journeyHidden, setJourneyHidden] = useState(() => { try { return localStorage.getItem(HIDE_JOURNEY_KEY) === '1'; } catch { return false; } });
@@ -4149,6 +4159,13 @@ export default function App({ session, accountProfileId, nutritionProfile, acces
     if (previewMode || !reminderSnapshotKey || !historyLoaded) return;
     syncReminderSnapshot({ streak: progression.streak, dateKey: journalDayKey, weighDays: reminderWeighDays }).catch(() => {});
   }, [reminderSnapshotKey, historyLoaded]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (activeSection !== 'semaine' || previewMode || tourOpen || batchTourOpen) return undefined;
+    try { if (localStorage.getItem(BATCH_TOUR_KEY)) return undefined; } catch { return undefined; }
+    const timer = setTimeout(() => setBatchTourOpen(true), 700);
+    return () => clearTimeout(timer);
+  }, [activeSection, previewMode, tourOpen]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const closeTour = () => {
     setTourOpen(false);
     if (!previewMode) markTourSeen().catch(error => reportAppError(error, { area: 'onboarding', operation: 'tour_seen' }));
@@ -5370,7 +5387,7 @@ export default function App({ session, accountProfileId, nutritionProfile, acces
         <div className="pt-2"><PlanAlimView currentProfile={currentProfile} currentModeId={currentMode} preferences={recipePreferences} onUseRecipe={applyRecipeToMeal} questionnaire={questionnaire} livePlan={plan} liveStatus={status} liveRealQty={realQty} consumed={consumed} target={target} remaining={remaining} onMealState={setMealState} weekStorageKey={`week-plan-${session?.user?.id || 'local'}-${currentProfile}`} onOpenWeek={() => { setActiveSection('semaine'); window.scrollTo({ top: 0 }); }} /></div>
       )}
       {activeSection === 'semaine' && (
-        <div className="pt-2"><WeekView currentProfile={currentProfile} currentModeId={currentMode} preferences={recipePreferences} weekStorageKey={`week-plan-${session?.user?.id || 'local'}-${currentProfile}`} /></div>
+        <div className="pt-2"><WeekView currentProfile={currentProfile} currentModeId={currentMode} preferences={recipePreferences} weekStorageKey={`week-plan-${session?.user?.id || 'local'}-${currentProfile}`} onHelp={() => setBatchTourOpen(true)} /></div>
       )}
       {activeSection === 'recettes' && (
         <RecipeCalculator plan={plan} basePlan={basePlan} status={status} consumed={consumed} dayTarget={target} preferences={recipePreferences} onUseRecipe={applyRecipeToMeal} />
@@ -5434,18 +5451,25 @@ export default function App({ session, accountProfileId, nutritionProfile, acces
         todayKey={journalDayKey}
         stage={progression?.level?.world?.stage || 0}
         onOpenSection={section => { setActiveSection(section); window.scrollTo({ top: 0 }); }}
-        blocked={Boolean(previewMode || (weighInReminder && cloudReady && !reminderAcknowledged) || pendingAiHealthRequest || scannerTarget || showAdmin || !cloudReady || tourOpen || journeyOpen)}
+        blocked={Boolean(previewMode || (weighInReminder && cloudReady && !reminderAcknowledged) || pendingAiHealthRequest || scannerTarget || showAdmin || !cloudReady || tourOpen || batchTourOpen || journeyOpen)}
       />
       <DailyTipModal
         questionnaire={questionnaire}
         dateKey={journalDayKey}
-        blocked={Boolean(nextAnnouncement({ seen: readSeenAnnouncements(), todayKey: journalDayKey }) || (weighInReminder && cloudReady && !reminderAcknowledged) || pendingAiHealthRequest || scannerTarget || showAdmin || !cloudReady || tourOpen || journeyOpen)}
+        blocked={Boolean(nextAnnouncement({ seen: readSeenAnnouncements(), todayKey: journalDayKey }) || (weighInReminder && cloudReady && !reminderAcknowledged) || pendingAiHealthRequest || scannerTarget || showAdmin || !cloudReady || tourOpen || batchTourOpen || journeyOpen)}
       />
       <JourneySheet progression={progression} open={journeyOpen} onClose={() => setJourneyOpen(false)} hidden={journeyHidden} onToggleHidden={toggleJourneyHidden} />
       <JourneyCelebration
         progression={cloudReady && historyLoaded ? progression : null}
         todayKey={journalDayKey}
         blocked={Boolean(tourOpen || journeyOpen || scannerTarget || pendingAiHealthRequest || (weighInReminder && !reminderAcknowledged))}
+      />
+      <GuidedTour
+        open={batchTourOpen}
+        steps={BATCH_TOUR_STEPS}
+        onClose={() => { setBatchTourOpen(false); try { localStorage.setItem(BATCH_TOUR_KEY, '1'); } catch {} }}
+        stage={progression?.level?.world?.stage || 0}
+        onBeforeStart={() => { setActiveSection('semaine'); window.scrollTo({ top: 0 }); }}
       />
       <GuidedTour
         open={tourOpen}
