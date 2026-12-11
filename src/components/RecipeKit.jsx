@@ -368,10 +368,12 @@ export function RemainingDayCard({ remaining, preferences, mealLabel, onUseRecip
         Il te reste <span className="tabular-nums">{fmt(left.cal)} kcal</span>
         <span className="font-medium text-stone-500 tabular-nums"> · P {fmt(left.p)} · G {fmt(left.g)} · L {fmt(left.l)}</span>
       </p>
-      <div className="mt-3 grid grid-cols-2 gap-1 rounded-xl bg-stone-200/70 p-1" role="tablist" aria-label="Envie">
+      {/* Choix bien visible : actif = bouton « encre » (dégradé menthe en mode sombre),
+          inactif = bouton contour lisible. Pas de fond gris translucide (non remappé en sombre). */}
+      <div className="mt-3 grid grid-cols-2 gap-2" role="tablist" aria-label="Envie">
         {[['savory', 'Plutôt salé'], ['sweet', 'Plutôt sucré']].map(([id, label]) => (
           <button key={id} type="button" role="tab" aria-selected={taste === id} onClick={() => setTaste(id)}
-            className={`min-h-10 rounded-lg text-sm font-semibold transition ${taste === id ? 'bg-white text-stone-900 shadow-sm' : 'text-stone-500'}`}>
+            className={`min-h-12 rounded-xl border text-sm font-bold transition active:scale-[0.98] ${taste === id ? 'border-transparent bg-stone-900 text-white' : 'border-stone-300 bg-white text-stone-700'}`}>
             {label}
           </button>
         ))}
