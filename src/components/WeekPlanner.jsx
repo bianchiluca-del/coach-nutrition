@@ -39,7 +39,7 @@ function pepineMessage(planned, total, listCount) {
   return `Ta semaine est prête ! ${listCount} articles t’attendent dans ta liste de courses.`;
 }
 
-export default function WeekPlanner({ storageKey, modes = [], defaultModeId, defaultModeForDay = null, planForMode, preferences }) {
+export default function WeekPlanner({ storageKey, modes = [], defaultModeId, defaultModeForDay = null, planForMode, preferences, guideActive = false }) {
   const todayKey = localDateKey();
   const [weeks, setWeeks] = useState(() => loadWeeks(storageKey));
   const [weekStart, setWeekStart] = useState(() => weekStartKey(todayKey));
@@ -113,7 +113,8 @@ export default function WeekPlanner({ storageKey, modes = [], defaultModeId, def
       {/* Pépine + progression */}
       <div className="rounded-3xl border border-stone-200 bg-white p-4 shadow-sm">
         <div className="flex items-start gap-3">
-          <div className="shrink-0"><Mascot stage={0} mood="happy" size={52} bounce={planned === totalSlots && planned > 0} /></div>
+          {/* Pendant la visite guidée, seule la Pépine guide reste à l'écran. */}
+          <div className="shrink-0" style={{ visibility: guideActive ? 'hidden' : 'visible' }} aria-hidden={guideActive}><Mascot stage={0} mood="happy" size={52} bounce={planned === totalSlots && planned > 0} /></div>
           <p className="min-w-0 flex-1 rounded-2xl rounded-tl-sm bg-stone-100 px-3 py-2.5 text-[13px] leading-snug text-stone-700">{pepineMessage(planned, totalSlots, shopping.total)}</p>
         </div>
         <div className="mt-3">
