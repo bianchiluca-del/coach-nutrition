@@ -40,14 +40,28 @@ export function buildRecipeItem(fitted, { now = Date.now() } = {}) {
  * - ce qui a déjà été coché reste compté (le client l'a vraiment mangé) ;
  * - les statuts d'avant sont mémorisés pour pouvoir revenir au plan.
  */
-export function applyRecipe({ plan = [], status = {}, realQty = {} }, mealId, fitted, options) {
+export function applyRecipe({ plan = [], status = {}, realQty = {} }, mealId, fitted, options = {}) {
   const meal = plan.find(row => row.id === mealId);
   if (!meal || !fitted?.recipe) return null;
-  const item = buildRecipeItem(fitted, options);
+  const { coverRestOfDay = false, ...itemOptions } = options || {};
+  const item = buildRecipeItem(fitted, itemOptions);
   const nextStatus = { ...status };
   const nextRealQty = { ...realQty };
   const previous = {};
   let removed = [];
+  // « Reste du jour » : la recette remplace tout ce qui n'a pas été coché
+  // dans la journée, sinon le reste serait compté deux fois.
+  if (coverRestOfDay) {
+    plan.forEach(row => {
+      if (row.id === mealId || row.conditional) return;
+      row.items.forEach(entry => {
+        const key = `${row.id}-${entry.id}`;
+        if (entry.aiAdded || nextStatus[key] === 'done' || nextStatus[key] === 'skip') return;
+        previous[key] = status[key] ?? null;
+        nextStatus[key] = 'skip';
+      });
+    });
+  }
   meal.items.forEach(row => {
     const key = `${mealId}-${row.id}`;
     if (isRecipeItem(row)) {

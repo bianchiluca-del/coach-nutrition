@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { applyRecipe, undoRecipe } from '../src/lib/recipeJournal.js';
 import { dayAdherence } from '../src/lib/adherence.js';
+import { ideasForRemaining, recipeTaste } from '../src/lib/recipeEngine.js';
 
 const plan = [{ id: 'lunch', name: 'Midi', items: [
   { id: 'rice', name: 'Riz', qty: '150 g', cal: 200, p: 4, g: 44, l: 1 },
@@ -48,4 +49,27 @@ test('revenir au plan remet les aliments exactement comme avant', () => {
   assert.deepEqual(back.status, { 'lunch-rice': 'done' });
   assert.equal(back.plan[0].items.length, 2);
   assert.equal(Math.round(consumed(back)), 200);
+});
+
+test('reste du jour : la recette remplace tout ce qui n’a pas été coché, et se retire proprement', () => {
+  const plan = [
+    { id: 'lunch', items: [{ id: 'a', cal: 300, p: 20, g: 30, l: 10 }] },
+    { id: 'dinner', items: [{ id: 'b', cal: 400, p: 30, g: 40, l: 10 }, { id: 'c', cal: 100, p: 5, g: 5, l: 5 }] },
+  ];
+  const status = { 'dinner-c': 'done' };
+  const fitted = ideasForRemaining({ cal: 700, p: 50, g: 70, l: 20 }, { taste: 'savory' })[0];
+  const applied = applyRecipe({ plan, status, realQty: {} }, 'dinner', fitted, { coverRestOfDay: true, now: 1 });
+  assert.equal(applied.status['lunch-a'], 'skip');
+  assert.equal(applied.status['dinner-b'], 'skip');
+  assert.equal(applied.status['dinner-c'], 'done');
+  assert.equal(applied.status['dinner-recipe-1'], 'done');
+  const undone = undoRecipe(applied, 'dinner', 'recipe-1');
+  assert.deepEqual(undone.status, { 'dinner-c': 'done' });
+});
+
+test('reste du jour : le choix sucré / salé filtre bien les recettes', () => {
+  const left = { cal: 600, p: 45, g: 60, l: 18 };
+  assert.ok(ideasForRemaining(left, { taste: 'sweet' }).every(item => recipeTaste(item.recipe) === 'sweet'));
+  assert.ok(ideasForRemaining(left, { taste: 'savory' }).every(item => recipeTaste(item.recipe) === 'savory'));
+  assert.deepEqual(ideasForRemaining({ cal: 80, p: 5, g: 5, l: 2 }), []);
 });

@@ -28,7 +28,7 @@ import { buildAiContext, creditErrorMessage, needsCreditsBeforeCall, taskTypeFor
 import CoachDashboard from './components/CoachDashboard.jsx';
 import ClientCoachAccess from './components/ClientCoachAccess.jsx';
 import RecipeCalculator from './components/RecipeCalculator.jsx';
-import { MacroSummary, MealIcon, MealRecipeStrip, PlanMealCard, planTotals } from './components/RecipeKit.jsx';
+import { MacroSummary, MealIcon, MealRecipeStrip, PlanMealCard, RemainingDayCard, planTotals } from './components/RecipeKit.jsx';
 import WeekPlanner, { plannedForDay } from './components/WeekPlanner.jsx';
 import { PlanReasons } from './components/PlanReasons.jsx';
 import CycleCard from './components/CycleCard.jsx';
@@ -4220,6 +4220,17 @@ export default function App({ session, accountProfileId, nutritionProfile, acces
       return { plan: next.plan, status: next.status, realQty: next.realQty, collapsed: { ...(prev.collapsed || {}), [mealId]: false }, changesSinceAnalysis: (prev.changesSinceAnalysis || 0) + 1 };
     });
   };
+  // « Reste du jour » : la recette va dans le dernier repas et remplace tout
+  // ce qui n'a pas été coché dans la journée (pas de double comptage).
+  const applyRemainingRecipe = (fitted) => {
+    const lastMeal = [...(plan || [])].reverse().find(m => !m.conditional);
+    if (!lastMeal || !fitted?.recipe) return;
+    updateUserData(currentUserId, prev => {
+      const next = applyRecipe(prev, lastMeal.id, fitted, { coverRestOfDay: true });
+      if (!next) return prev;
+      return { plan: next.plan, status: next.status, realQty: next.realQty, collapsed: { ...(prev.collapsed || {}), [lastMeal.id]: false }, changesSinceAnalysis: (prev.changesSinceAnalysis || 0) + 1 };
+    });
+  };
   // « Revenir au plan » : la recette est retirée et les aliments prévus reviennent.
   const undoRecipeOnMeal = (mealId, itemId) => {
     updateUserData(currentUserId, prev => {
@@ -5181,15 +5192,23 @@ export default function App({ session, accountProfileId, nutritionProfile, acces
                     type="button"
                     onClick={optimizeRemainingAfterModeSwitch}
                     disabled={!canAnalyze}
-                    className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-violet-600 px-3 py-2.5 text-xs font-bold text-white shadow-sm transition active:scale-[0.99] active:bg-violet-700 disabled:cursor-not-allowed disabled:opacity-50"
+                    className="mt-2 inline-flex min-h-9 items-center gap-1.5 px-0 py-1 text-[11px] font-medium text-stone-500 underline decoration-stone-300 underline-offset-2 transition active:text-stone-700 disabled:cursor-not-allowed disabled:opacity-50"
                   >
-                    {insightLoading ? <Loader2 size={15} className="animate-spin" /> : <Sparkles size={15} />}
-                    Optimiser les repas restants avec l’IA
+                    {insightLoading ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} />}
+                    Ajuster aussi avec l’IA (facultatif)
                   </button>
-                  <p className="mt-1.5 text-center text-[10px] text-violet-500">Facultatif · un seul appel IA compact</p>
                 </div>
               </div>
             </div>
+          )}
+
+          {hours >= 17 && remaining.cal >= 150 && (
+            <RemainingDayCard
+              remaining={remaining}
+              preferences={recipePreferences}
+              mealLabel={[...plan].reverse().find(m => !m.conditional)?.name}
+              onUseRecipe={previewMode ? null : applyRemainingRecipe}
+            />
           )}
 
           <div className="mb-4">

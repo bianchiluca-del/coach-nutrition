@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Apple, CheckCircle2, ChevronDown, ChevronRight, Clock, Leaf, Minus, Moon, Plus, RefreshCw, RotateCcw, Snowflake, Soup, Sunrise, UtensilsCrossed, X } from 'lucide-react';
-import { RECIPE_FOODS, customizeRecipe, formatAmount, friendlyQty, ideasForMeal, mealMacros, recipeDietLabels, slotForMeal, swapOptions } from '../lib/recipeEngine.js';
+import { RECIPE_FOODS, customizeRecipe, formatAmount, friendlyQty, ideasForMeal, ideasForRemaining, mealMacros, recipeDietLabels, slotForMeal, swapOptions } from '../lib/recipeEngine.js';
 import { recipePhoto } from '../lib/recipePhotos.js';
 
 const MACRO_META = {
@@ -350,6 +350,48 @@ export function MealRecipeStrip({ meal, preferences, dateKey, avoid = NO_AVOID, 
       </button>
       {openRecipe && <RecipeDetailSheet fitted={openRecipe} preferences={preferences} mealLabel={meal.name} onClose={() => setOpenRecipe(null)} onUse={onUseRecipe ? fitted => { onUseRecipe(meal.id, fitted); setOpenRecipe(null); } : null} useLabel="Je mange ça · ajouter au journal" />}
     </>
+  );
+}
+
+// Le soir : une assiette calée sur ce qu'il reste à manger, en sucré ou en salé.
+// Calcul local, aucun appel IA.
+export function RemainingDayCard({ remaining, preferences, mealLabel, onUseRecipe }) {
+  const [taste, setTaste] = useState('savory');
+  const [openRecipe, setOpenRecipe] = useState(null);
+  const { cal = 0, p = 0, g = 0, l = 0 } = remaining || {};
+  const ideas = useMemo(() => ideasForRemaining({ cal, p, g, l }, { taste, preferences, count: 3 }), [cal, p, g, l, taste, preferences]);
+  const left = { cal: Math.max(0, cal), p: Math.max(0, p), g: Math.max(0, g), l: Math.max(0, l) };
+  return (
+    <div className="mb-4 rounded-2xl border border-stone-200 bg-stone-50 p-3.5">
+      <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-stone-400">Ton reste du jour en une assiette</p>
+      <p className="mt-1 text-sm font-semibold text-stone-900">
+        Il te reste <span className="tabular-nums">{fmt(left.cal)} kcal</span>
+        <span className="font-medium text-stone-500 tabular-nums"> · P {fmt(left.p)} · G {fmt(left.g)} · L {fmt(left.l)}</span>
+      </p>
+      <div className="mt-3 grid grid-cols-2 gap-1 rounded-xl bg-stone-200/70 p-1" role="tablist" aria-label="Envie">
+        {[['savory', 'Plutôt salé'], ['sweet', 'Plutôt sucré']].map(([id, label]) => (
+          <button key={id} type="button" role="tab" aria-selected={taste === id} onClick={() => setTaste(id)}
+            className={`min-h-10 rounded-lg text-sm font-semibold transition ${taste === id ? 'bg-white text-stone-900 shadow-sm' : 'text-stone-500'}`}>
+            {label}
+          </button>
+        ))}
+      </div>
+      <div className="mt-3 space-y-2">
+        {ideas.length > 0
+          ? ideas.map(fitted => <RecipeRow key={fitted.recipe.id} fitted={fitted} onOpen={setOpenRecipe} />)
+          : <p className="py-2 text-center text-xs text-stone-500">Aucune recette de ce type ne colle à ton reste. Essaie l’autre envie.</p>}
+      </div>
+      {openRecipe && (
+        <RecipeDetailSheet
+          fitted={openRecipe}
+          preferences={preferences}
+          mealLabel={mealLabel}
+          onClose={() => setOpenRecipe(null)}
+          onUse={onUseRecipe ? fitted => { onUseRecipe(fitted); setOpenRecipe(null); } : null}
+          useLabel="Je mange ça · ajouter au journal"
+        />
+      )}
+    </div>
   );
 }
 

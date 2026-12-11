@@ -228,6 +228,33 @@ export function suggestRecipes(target, { slot = 'main', preferences, filters = [
     .slice(0, limit);
 }
 
+// ----- Reste du jour : sucré ou salé -----
+// Le soir, le client choisit l'envie (sucré / salé) et on cale une recette
+// sur ce qu'il lui reste à manger. Calcul 100 % local, aucun appel IA.
+const SAVORY_SNACKS = new Set(['houmous-crudites-galettes']);
+
+export function recipeTaste(recipe) {
+  if (recipe.category === 'Sucré') return 'sweet';
+  if (recipe.category === 'Collations') return SAVORY_SNACKS.has(recipe.id) ? 'savory' : 'sweet';
+  return 'savory';
+}
+
+export function ideasForRemaining(remaining, { taste = 'savory', preferences, count = 3 } = {}) {
+  const target = {
+    cal: Math.max(0, Number(remaining?.cal) || 0),
+    p: Math.max(0, Number(remaining?.p) || 0),
+    g: Math.max(0, Number(remaining?.g) || 0),
+    l: Math.max(0, Number(remaining?.l) || 0),
+  };
+  if (target.cal < 150) return [];
+  return RECIPES
+    .filter(recipe => recipeTaste(recipe) === taste)
+    .filter(recipe => recipeAllowed(recipe, preferences))
+    .map(recipe => fitRecipe(recipe, target))
+    .sort((a, b) => Number(b.fit.ok) - Number(a.fit.ok) || a.fit.score - b.fit.score)
+    .slice(0, count);
+}
+
 function hashString(value) {
   let hash = 0;
   for (const char of String(value)) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
