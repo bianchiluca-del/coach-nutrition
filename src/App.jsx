@@ -51,7 +51,7 @@ const BATCH_TOUR_STEPS = buildBatchTourSteps();
 const BATCH_TOUR_KEY = 'coach-nutrition:batch-tour-seen';
 import RemindersCard, { remindersPromptDismissed } from './components/RemindersCard.jsx';
 import { syncReminderSnapshot } from './lib/pushReminders';
-import { buildPreferences, featuredAvoidLists, mealMacros } from './lib/recipeEngine.js';
+import { buildPreferences, featuredAvoidLists, friendlyQty, mealMacros } from './lib/recipeEngine.js';
 import { PORTION_CHOICES, applyRecipe, isRecipeItem, portionLabel, undoRecipe } from './lib/recipeJournal.js';
 import { buildAdherenceHistory, targetForPlan } from './lib/adherence.js';
 import { deleteFoodFavorite, favoriteToEntry, loadFoodFavorites, saveFoodFavorite } from './lib/foodFavorites';
@@ -1441,8 +1441,11 @@ const ActionProposalCard = ({ action, idx, plan, remaining, onApply, onRefuse, o
   );
 };
 
-const MealCard = ({ meal, status, realQty, isCollapsed, onToggleCollapse, onToggleItem, onValidateMeal, onSwapProtein, onSetRealQty, onUndoRecipe, onSwapFood, onAddManualFood, onAddManualConsumption, onScannerReady, favorites, onSaveFavorite, onDeleteFavorite, accent }) => {
+const MealCard = ({ meal, status, realQty, isCollapsed, onToggleCollapse, onToggleItem, onValidateMeal, onSwapProtein, onSetRealQty, onUndoRecipe, onSwapFood, onAddManualFood, onAddManualConsumption, onScannerReady, favorites, onSaveFavorite, onDeleteFavorite, accent, recipeStrip = null }) => {
   const [openPickers, setOpenPickers] = useState({});
+  // Vue simple : macros et idées de plats seulement à la demande.
+  const [showMacros, setShowMacros] = useState(false);
+  const [showRecipes, setShowRecipes] = useState(false);
   const [searchQueries, setSearchQueries] = useState({});
   const [inputDrafts, setInputDrafts] = useState({});
   const [addPanel, setAddPanel] = useState({ open: false, query: '', selected: null, grams: 100, mode: 'search' });
@@ -1471,36 +1474,35 @@ const MealCard = ({ meal, status, realQty, isCollapsed, onToggleCollapse, onTogg
 
   return (
     <div className="overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm">
-      <div role="button" tabIndex={0} aria-expanded={!isCollapsed} className="flex items-center justify-between p-3 cursor-pointer" onClick={() => onToggleCollapse(meal.id)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onToggleCollapse(meal.id); } }}>
+      <div role="button" tabIndex={0} aria-expanded={!isCollapsed} className={`flex items-center justify-between gap-3 cursor-pointer ${isCollapsed ? 'min-h-[52px] px-3 py-2' : 'p-3'}`} onClick={() => onToggleCollapse(meal.id)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onToggleCollapse(meal.id); } }}>
         <div className="flex items-center gap-3 min-w-0">
-          <MealIcon meal={meal} />
+          {isCollapsed && allHandled
+            ? <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-500 text-white" aria-hidden="true"><Check size={16} strokeWidth={3} /></span>
+            : <MealIcon meal={meal} />}
           <div className="min-w-0">
-            <h2 className="font-bold text-stone-900 text-[15px] flex items-center gap-1.5 flex-wrap">
+            <h2 className={`font-bold text-stone-900 flex items-center gap-1.5 flex-wrap ${isCollapsed ? 'text-[15px]' : 'text-[17px]'}`}>
               {meal.name}
-              {meal.suggestedTime && <span className="rounded-full bg-stone-100 px-1.5 py-0.5 text-[11px] font-semibold text-stone-600">vers {meal.suggestedTime}</span>}
               {meal.conditional && <span className="text-[11px] bg-stone-100 text-stone-600 px-1.5 py-0.5 rounded-full font-semibold">selon ta journée</span>}
             </h2>
-            <p className="text-[11px] tabular-nums text-stone-500 mt-0.5">
-              {mealConsumed.cal.toFixed(0)} / {mealTarget.cal.toFixed(0)} kcal · {mealConsumed.p.toFixed(0)}g P
-            </p>
-            {/* Progression du repas (lisible, sans mini-anneaux) */}
-            <div className="mt-2 h-1.5 w-40 max-w-full overflow-hidden rounded-full bg-stone-100">
-              <div className={`h-full rounded-full ${mealConsumed.cal > mealTarget.cal * 1.1 ? 'bg-rose-500' : 'bg-emerald-500'}`} style={{ width: `${mealTarget.cal > 0 ? Math.min(100, (mealConsumed.cal / mealTarget.cal) * 100) : 0}%` }} />
-            </div>
-            <p className="mt-1 text-[11px] tabular-nums text-stone-400">Prévu : P {mealTarget.p.toFixed(0)} · G {mealTarget.g.toFixed(0)} · L {mealTarget.l.toFixed(0)}</p>
+            {!isCollapsed && (
+              <p className="text-[12px] tabular-nums text-stone-500 mt-0.5">
+                {meal.suggestedTime ? `vers ${meal.suggestedTime} · ` : ''}{mealConsumed.cal > 0 ? `${mealConsumed.cal.toFixed(0)} / ` : ''}{mealTarget.cal.toFixed(0)} kcal
+              </p>
+            )}
           </div>
         </div>
-        <div className="flex items-center gap-2 flex-shrink-0">
-          {!allHandled && (
-            <button data-tour="validate" onClick={(e) => { e.stopPropagation(); onValidateMeal(meal.id); }} className="min-h-11 text-xs bg-stone-900 active:bg-stone-800 text-white px-3 rounded-xl font-semibold">
-              Tout valider
-            </button>
+        <div className="flex items-center gap-1 flex-shrink-0">
+          {isCollapsed && (
+            <span className="text-[12px] tabular-nums text-stone-500">
+              {allHandled ? `${mealConsumed.cal.toFixed(0)} kcal · fait` : `${meal.suggestedTime ? `${meal.suggestedTime} · ` : ''}${mealTarget.cal.toFixed(0)} kcal`}
+            </span>
           )}
-          <span className="flex h-11 w-8 items-center justify-center text-stone-400" aria-hidden="true">{isCollapsed ? <ChevronDown size={20} /> : <ChevronUp size={20} />}</span>
+          <span className="flex h-11 w-7 items-center justify-center text-stone-400" aria-hidden="true">{isCollapsed ? <ChevronDown size={18} /> : <ChevronUp size={18} />}</span>
         </div>
       </div>
       {!isCollapsed && (
         <>
+        {showMacros && <p className="px-3 pb-2 text-[11px] tabular-nums text-stone-500">Prévu : P {mealTarget.p.toFixed(0)} · G {mealTarget.g.toFixed(0)} · L {mealTarget.l.toFixed(0)}</p>}
         <div className="px-1.5 pb-1.5 space-y-1">
           {meal.items.map(item => {
             const key = `${meal.id}-${item.id}`;
@@ -1558,31 +1560,32 @@ const MealCard = ({ meal, status, realQty, isCollapsed, onToggleCollapse, onTogg
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className={`text-sm font-medium ${s === 'skip' ? 'line-through text-slate-500' : 'text-slate-800'} flex items-center gap-1.5 flex-wrap`}>
-                      {item.name} {item.qty && <span className="text-slate-500 font-normal">· {dispQty}</span>}
+                      {item.name} {item.qty && <span className="text-slate-500 font-normal">· {isRecipeItem(item) ? dispQty : friendlyQty(dispQty)}</span>}
                       {isRecipeItem(item)
                         ? <span className="text-[11px] bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded-full font-bold">Recette</span>
                         : item.aiAdded && <span className="text-[11px] bg-violet-100 text-violet-700 px-1.5 py-0.5 rounded-full font-bold">{item.manualAdded ? 'Manuel' : 'IA'}</span>}
                       {item.aiModified && <span className="text-[11px] bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded-full font-bold">mod.</span>}
                     </div>
-                    {!item.suppl && (
+                    {!item.suppl && showMacros && (
                       <div className="text-[11px] text-slate-500 mt-0.5 font-mono">
-                        {dispCal} kcal · P{dispP} · G{dispG} · L{dispL}
+                        {Math.round(dispCal)} kcal · P {Math.round(dispP)} · G {Math.round(dispG)} · L {Math.round(dispL)}
                       </div>
                     )}
                   </div>
                   {isSwappable && (
                     <button
                       onClick={(e) => { e.stopPropagation(); togglePicker(item.id); }}
-                      className={`min-h-11 text-xs font-semibold px-3 rounded-xl flex items-center gap-1 flex-shrink-0 border transition-colors ${
+                      className={`flex h-11 w-11 items-center justify-center rounded-xl flex-shrink-0 transition-colors ${
                         isPickerOpen
-                          ? `${accent.selectedBg} ${accent.selectedBorder} ${accent.selectedText}`
-                          : 'bg-white/80 active:bg-white border-slate-200 text-slate-600'
+                          ? `${accent.selectedBg} ${accent.selectedText}`
+                          : 'text-slate-400 active:bg-white'
                       }`}
                       title="Changer l'aliment"
+                      aria-label={isPickerOpen ? `Fermer le choix pour ${item.name}` : `Changer ${item.name}`}
+                      aria-expanded={isPickerOpen}
                       data-tour="swap"
                     >
-                      <Repeat size={11} strokeWidth={2.5} />
-                      {isPickerOpen ? 'Fermer' : 'Changer'}
+                      {isPickerOpen ? <X size={16} /> : <Repeat size={16} strokeWidth={2.2} />}
                     </button>
                   )}
                 </div>
@@ -1749,16 +1752,36 @@ const MealCard = ({ meal, status, realQty, isCollapsed, onToggleCollapse, onTogg
             );
           })}
         </div>
-        {/* ➕ Ajouter un aliment hors plan */}
-        <div className="mt-2 border-t border-slate-100 pt-2">
+        {/* Actions du repas : l'essentiel d'abord, le reste à la demande */}
+        <div className="mt-1 border-t border-slate-100 px-2 pb-1 pt-2.5">
+          {!allHandled && (
+            <div className={`grid gap-2 ${recipeStrip ? 'grid-cols-[minmax(0,1fr)_auto]' : 'grid-cols-1'}`}>
+              <button data-tour="validate" type="button" onClick={(e) => { e.stopPropagation(); onValidateMeal(meal.id); }} className="min-h-12 rounded-2xl bg-stone-900 px-4 text-[15px] font-bold text-white active:bg-stone-800">
+                J’ai tout mangé
+              </button>
+              {recipeStrip && (
+                <button type="button" aria-expanded={showRecipes} onClick={(e) => { e.stopPropagation(); setShowRecipes(v => !v); }} className={`min-h-12 rounded-2xl border px-4 text-sm font-semibold ${showRecipes ? 'border-stone-900 bg-stone-100 text-stone-900' : 'border-stone-200 text-stone-700'}`}>
+                  {showRecipes ? 'Fermer' : 'Autre plat'}
+                </button>
+              )}
+            </div>
+          )}
+          {showRecipes && recipeStrip && <div className="mt-2" onClick={e => e.stopPropagation()}>{recipeStrip}</div>}
           {!addPanel.open ? (
-            <button
-              data-tour="add"
-              onClick={(e) => { e.stopPropagation(); setAddPanel({ open: true, query: '', selected: null, grams: 100, mode: 'search' }); }}
-              className="min-h-11 w-full flex items-center justify-center gap-1.5 px-3 rounded-xl text-xs font-semibold text-stone-600 active:bg-stone-50 border border-dashed border-stone-300 transition-all"
-            >
-              <span className="text-base leading-none">＋</span> Ajouter un aliment hors plan
-            </button>
+            <div className="mt-1 flex flex-wrap items-center justify-center gap-x-1">
+              <button
+                data-tour="add"
+                type="button"
+                onClick={(e) => { e.stopPropagation(); setAddPanel({ open: true, query: '', selected: null, grams: 100, mode: 'search' }); }}
+                className="min-h-11 px-3 text-xs font-semibold text-stone-500 active:text-stone-800"
+              >
+                ＋ Ajouter un extra
+              </button>
+              <span className="text-stone-300" aria-hidden="true">·</span>
+              <button type="button" aria-pressed={showMacros} onClick={(e) => { e.stopPropagation(); setShowMacros(v => !v); }} className="min-h-11 px-3 text-xs font-semibold text-stone-500 active:text-stone-800">
+                {showMacros ? 'Masquer les macros' : 'Voir les macros'}
+              </button>
+            </div>
           ) : (
             <div className="bg-slate-50 rounded-xl border border-slate-200 p-3" onClick={e => e.stopPropagation()}>
               <div className="flex items-center justify-between mb-2">
@@ -3145,7 +3168,7 @@ const ModeSwitcher = ({ currentProfile, currentMode, onSelect }) => {
   // Si 4+ modes, on serre pour tenir sur mobile en une ligne
   const isDense = modes.length >= 4;
   return (
-    <div className="flex gap-1 sm:gap-1.5 mb-4 bg-white rounded-2xl shadow-sm border border-stone-200 p-1 sm:p-1.5">
+    <div className="flex gap-1 mb-3 bg-white rounded-full shadow-sm border border-stone-200 p-1">
       {modes.map(m => {
         const isActive = m.id === currentMode;
         return (
@@ -3153,13 +3176,13 @@ const ModeSwitcher = ({ currentProfile, currentMode, onSelect }) => {
             key={m.id}
             onClick={() => onSelect(m.id)}
             title={m.desc}
-            className={`min-h-11 flex-1 min-w-0 flex items-center justify-center gap-0.5 sm:gap-1 ${isDense ? 'py-2 px-0.5 sm:px-1' : 'py-2.5 px-2'} rounded-xl font-semibold ${isDense ? 'text-[10px] sm:text-sm' : 'text-xs sm:text-sm'} transition-all whitespace-nowrap ${
+            className={`min-h-10 flex-1 min-w-0 flex items-center justify-center gap-0.5 sm:gap-1 ${isDense ? 'py-1.5 px-0.5 sm:px-1' : 'py-1.5 px-2'} rounded-full font-semibold ${isDense ? 'text-[10px] sm:text-sm' : 'text-xs sm:text-sm'} transition-all whitespace-nowrap ${
               isActive
                 ? 'bg-stone-900 text-white shadow-sm'
                 : 'text-stone-500 active:bg-stone-100'
             }`}
           >
-            <span className="truncate">{m.label}</span>
+            <span className="truncate">{m.emoji && m.id === 'cycle' ? `${m.emoji} ` : ''}{m.label}</span>
           </button>
         );
       })}
@@ -4838,6 +4861,13 @@ export default function App({ session, accountProfileId, nutritionProfile, acces
   const canAnalyze = !previewMode && !insightLoading && !isRateLimited;
   const stateChanged = changesSinceAnalysis > 0;
 
+  // Une seule carte au-dessus des repas, par ordre d'importance (la pesée garde sa propre carte).
+  const topCard = pastDay || (weighInAction && !pastDay) ? null
+    : remindersPrompt && !tourOpen && hasSeenTour(session) && session?.user?.id ? 'reminders'
+      : cycleQuestionnaire && currentProfile === accountProfileId ? 'cycle'
+        : progression && !journeyHidden ? 'journey'
+          : progression && journeyHidden ? 'journey-line' : null;
+
   return (
     <div className="cockpit-page min-h-screen bg-stone-50 p-3 sm:p-6">
       <div className="max-w-3xl mx-auto pb-24 safe-bottom">
@@ -4861,8 +4891,8 @@ export default function App({ session, accountProfileId, nutritionProfile, acces
                 {syncState === 'synced' ? 'Sauvegardé' : syncState === 'offline' ? 'Hors ligne' : syncState === 'saving' ? 'Sauvegarde…' : syncState === 'preview' ? 'Aperçu local' : 'Synchronisation…'}
               </span>
             </p>
-            <h1 className="mt-1 font-display text-[28px] font-semibold leading-tight text-stone-900">Bonjour <span className="ck-gradient-text">{BASE_PROFILE[accountProfileId]?.name || ''}</span></h1>
-            <p className="text-[13px] text-stone-500">Mode {user.modeLabel} · {pastDay ? `journal du ${longDayLabel(pastDay.dateKey)}` : 'ton journal du jour'}</p>
+            <h1 className="mt-1 font-display text-[26px] font-semibold leading-tight text-stone-900">Bonjour <span className="ck-gradient-text">{BASE_PROFILE[accountProfileId]?.name || ''}</span></h1>
+            {pastDay && <p className="text-[13px] text-stone-500">Journal du {longDayLabel(pastDay.dateKey)}</p>}
           </div>
           <div className="flex items-center gap-1">
             <button type="button" data-tour="help" onClick={() => setTourOpen(true)} aria-label="Comment utiliser l’application" title="Comment ça marche ?" className="flex h-11 w-11 items-center justify-center rounded-xl text-stone-500 active:bg-stone-100">
@@ -4872,11 +4902,11 @@ export default function App({ session, accountProfileId, nutritionProfile, acces
               type="button"
               onClick={handleSignOut}
               disabled={signingOut}
-              className="flex min-h-10 items-center gap-1 rounded-xl border border-stone-200 bg-white px-2.5 py-2 text-[11px] font-semibold text-stone-600 shadow-sm transition active:scale-[0.98] active:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-70"
+              aria-label={previewMode ? "Quitter l’aperçu" : "Se déconnecter"}
+              className="flex h-11 w-11 items-center justify-center rounded-xl text-stone-500 active:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-70"
               title={previewMode ? "Quitter l’aperçu" : "Se déconnecter"}
             >
-              <LogOut size={14} />
-              {signingOut ? '…' : previewMode ? 'Retour' : 'Déconnexion'}
+              {signingOut ? <Loader2 size={17} className="animate-spin" /> : <LogOut size={17} />}
             </button>
             {!pastDay && <button onClick={resetCurrentUser} aria-label="Réinitialiser la journée" className="flex h-11 w-11 items-center justify-center rounded-xl text-stone-400 active:bg-stone-100" title={`Réinitialiser ${user.name} · ${user.modeLabel}`}>
               <RotateCcw size={16} />
@@ -4886,15 +4916,16 @@ export default function App({ session, accountProfileId, nutritionProfile, acces
 
         {/* Profile + Mode Switchers */}
         <div data-tour="modes"><ModeSwitcher currentProfile={currentProfile} currentMode={currentMode} onSelect={handleModeSwitch} /></div>
-        {activeSection === 'journal' && !pastDay && cycleQuestionnaire && currentProfile === accountProfileId && (
+        {/* Une seule carte à la fois au-dessus des repas : la plus utile du jour. */}
+        {topCard === 'cycle' && activeSection === 'journal' && !pastDay && cycleQuestionnaire && currentProfile === accountProfileId && (
           <CycleCard userId={session?.user?.id} questionnaire={cycleQuestionnaire} hasCycleMode={Boolean(nutritionProfile?.plan_modes_json?.cycle)} currentMode={currentMode} onSwitchMode={handleModeSwitch} onSyncStart={async dateKey => { const saved = await saveCycleStartCloud(nutritionProfile, dateKey); onProfileUpdate?.(saved); }} />
         )}
-        {progression && !journeyHidden && <JourneyCard progression={progression} lowIntake={lowIntakePattern(adherenceHistory?.series).flagged} onOpen={() => setJourneyOpen(true)} />}
-        {remindersPrompt && !tourOpen && hasSeenTour(session) && session?.user?.id && (
+        {topCard === 'journey' && progression && !journeyHidden && <JourneyCard progression={progression} lowIntake={lowIntakePattern(adherenceHistory?.series).flagged} onOpen={() => setJourneyOpen(true)} />}
+        {topCard === 'reminders' && (
           <RemindersCard variant="prompt" userId={session.user.id} weighDays={reminderWeighDays || undefined} onDone={() => setRemindersPrompt(false)} />
         )}
         {progression && journeyHidden && lowIntakePattern(adherenceHistory?.series).flagged && <LowIntakeNote />}
-        {progression && journeyHidden && (
+        {topCard === 'journey-line' && (
           <button type="button" onClick={() => setJourneyOpen(true)} className="mb-3 flex min-h-11 w-full items-center justify-center rounded-xl border border-stone-200 bg-white text-xs font-semibold text-stone-500">🔥 Série {progression.streak} · Niveau {progression.level.level} — voir mon parcours</button>
         )}
 
@@ -5012,8 +5043,11 @@ export default function App({ session, accountProfileId, nutritionProfile, acces
                     meal={meal}
                     status={status}
                     realQty={realQty}
-                    isCollapsed={collapsed[meal.id] ?? (meal.items.length > 0 && meal.items.every(item => status[`${meal.id}-${item.id}`]))}
-                    onToggleCollapse={mealId => setCollapsedState(mealId, !(collapsed[mealId] ?? (meal.items.length > 0 && meal.items.every(item => status[`${meal.id}-${item.id}`]))))}
+                    isCollapsed={collapsed[meal.id] ?? !isNext}
+                    onToggleCollapse={mealId => setCollapsedState(mealId, !(collapsed[mealId] ?? !isNext))}
+                    recipeStrip={!meal.conditional && !meal.items.some(item => status[`${meal.id}-${item.id}`] === 'done') && mealMacros(meal).cal >= 60
+                      ? <MealRecipeStrip meal={meal} preferences={recipePreferences} dateKey={localDateKey()} avoid={journalAvoidLists[meal.id]} onUseRecipe={applyRecipeToMeal} />
+                      : null}
                     onToggleItem={toggleItem}
                     onUndoRecipe={undoRecipeOnMeal}
                     onValidateMeal={validateMeal}
@@ -5028,9 +5062,6 @@ export default function App({ session, accountProfileId, nutritionProfile, acces
                     onSetRealQty={setRealQtyHandler}
                     accent={ACCENT_THEME_BY_PROFILE[currentProfile] || DEFAULT_ACCENT_THEME}
                   />
-                  {!meal.conditional && !meal.items.some(item => status[`${meal.id}-${item.id}`] === 'done') && mealMacros(meal).cal >= 60 && (
-                    <MealRecipeStrip meal={meal} preferences={recipePreferences} dateKey={localDateKey()} avoid={journalAvoidLists[meal.id]} onUseRecipe={applyRecipeToMeal} />
-                  )}
                   </div>
                   </div>
                   );

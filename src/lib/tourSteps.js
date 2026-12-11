@@ -55,13 +55,13 @@ export function buildTourSteps({ firstName, modes = [], weighInLabels = ['lundi'
     },
     {
       id: 'validate', audio: 'validate', target: '[data-tour="meal"] [data-tour="validate"]',
-      title: 'Tout valider',
-      text: 'Tu as mangé le repas comme prévu ? Un seul toucher ici, et tout est coché d’un coup.',
+      title: 'J’ai tout mangé',
+      text: 'Tu as mangé le repas comme prévu ? Un seul toucher ici, et tout est coché d’un coup. Le repas suivant s’ouvre tout seul.',
     },
     {
       id: 'swap', audio: 'swap', target: '[data-tour="meal"] [data-tour="swap"]',
       title: 'Plus de poulet dans le frigo ?',
-      text: 'Pas de panique. « Changer » te propose un équivalent, poisson, dinde, tofu… et les quantités se recalculent toutes seules.',
+      text: 'Pas de panique. Le petit bouton à flèches, à droite de l’aliment, te propose un équivalent, poisson, dinde, tofu… et les quantités se recalculent toutes seules.',
     },
     {
       id: 'add', audio: 'add', target: '[data-tour="meal"] [data-tour="add"]',
