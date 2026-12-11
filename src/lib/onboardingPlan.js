@@ -1,7 +1,10 @@
+import { IRON_PROTEINS, OMEGA3_PROTEINS, SLOW_CARBS, applyHormoneTargets, hormoneAdjustments, hormoneAnswersValid, prioritize } from './hormoneProfile.js';
 import { getHealthAdvisory } from './healthContext.js';
 import { nameIsExcluded, normalizeRestrictionText, restrictionTagsFor } from './foodRestrictions.js';
 
 export const PERSONALIZATION_VERSION = 2;
+// Complément « Hormones, cycle et énergie » : proposé à part aux membres existants.
+export const HORMONE_QUESTIONNAIRE_VERSION = 1;
 export const DEFICIT_NOTICE_VERSION = 1;
 export const DEFICIT_DELAY_DAYS = 30;
 export const DEFICIT_DURATION_DAYS = 7;
@@ -97,12 +100,11 @@ function targetFromAnswers(a) {
   const stepAdjustment = steps >= 14000 ? 0.18 : steps >= 11000 ? 0.13 : steps >= 8000 ? 0.08 : steps >= 5000 ? 0.03 : steps > 0 && steps < 3000 ? -0.03 : 0;
   const trainingDays = Math.min(7, Math.max(0, Number(a.trainingDays) || 0));
   const activityFactor = Math.min(1.95, Math.max(1.15, (activityFactors[a.activity] || 1.34) + (jobAdjustments[a.jobActivity] || 0) + stepAdjustment + trainingDays * 0.025));
-  let calories = bmr * activityFactor;
-  if (a.goal === 'loss') calories -= 300;
-  if (a.goal === 'gain') calories += 250;
-  calories = Math.round(Math.max(bmr * 1.08, calories) / 25) * 25;
+  const maintenance = bmr * activityFactor;
+  const goalAdjust = a.goal === 'loss' ? -300 : a.goal === 'gain' ? 250 : 0;
+  // Hormones et énergie : déficit plafonné ou retiré, besoins en plus, lipides ≥ 25 %.
+  const { calories, fat } = applyHormoneTargets({ maintenance, goalAdjust, weight, bmrFloor: bmr * 1.08 }, hormoneAdjustments(a));
   const protein = Math.round(weight * (a.goal === 'gain' ? 1.9 : 1.8));
-  const fat = Math.round(weight * 0.8);
   const carbs = Math.max(80, Math.round((calories - protein * 4 - fat * 9) / 4));
   return { cal: calories, p: protein, g: carbs, l: fat, bmr: Math.round(bmr), activityFactor: round1(activityFactor) };
 }
@@ -245,9 +247,11 @@ function buildStandardPlan(answers, target, seedValue) {
   const habitText = `${answers.breakfastHabit || ''} ${answers.foodHabits || ''}`;
   const proteinPreferences = unique([...toArray(answers.preferredProteins), ...inferredChoices(habitText, proteinFallback)]);
   const carbPreferences = unique([...toArray(answers.preferredCarbs), ...inferredChoices(habitText, [...carbFallback, 'oats'])]);
-  const proteins = orderedChoices(proteinPreferences, proteinFallback, answers, seed, restrictions);
+  const hormones = hormoneAdjustments(answers);
+  // Priorités « hormones » : on réordonne sans jamais imposer un aliment non choisi ou exclu.
+  const proteins = prioritize(prioritize(orderedChoices(proteinPreferences, proteinFallback, answers, seed, restrictions), hormones.omega3First ? OMEGA3_PROTEINS : []), hormones.ironFirst ? IRON_PROTEINS : []);
   const lunchOrderedProteins = prioritizeLunch(proteins, answers);
-  const carbs = orderedChoices(carbPreferences, carbFallback, answers, seed + 7, restrictions);
+  const carbs = prioritize(orderedChoices(carbPreferences, carbFallback, answers, seed + 7, restrictions), hormones.slowCarbsFirst ? SLOW_CARBS : []);
   const breakfastType = answers.breakfastType || (/oeuf/i.test(answers.breakfastHabit || '') ? 'savory' : 'sweet');
   const snackStyles = unique([...toArray(answers.preferredSnacks), ...inferredChoices(habitText, ['dairy', 'fruit', 'shake', 'savory'])]);
   const breakfastProtein = breakfastType === 'savory'
@@ -270,7 +274,9 @@ function buildStandardPlan(answers, target, seedValue) {
   const fatOne = seed % 3 === 0 && allowedFood('avocado', answers, restrictions) ? 'avocado' : 'oliveOil';
   const lunchItems = [foodItem(lunchProtein, proteinAmount(lunchProtein, 'lunch'), 'lunch-protein'), foodItem(lunchCarb, ['potato', 'sweetPotato'].includes(lunchCarb) ? 300 : 210, 'lunch-carb'), foodItem('vegetables', 250, 'lunch-vegetables'), foodItem(fatOne, fatOne === 'avocado' ? 60 : 10, 'lunch-fat')];
   const dinnerItems = [foodItem(dinnerProtein, proteinAmount(dinnerProtein, 'dinner'), 'dinner-protein'), foodItem(dinnerCarb, ['potato', 'sweetPotato'].includes(dinnerCarb) ? 280 : 190, 'dinner-carb'), foodItem('vegetables', 300, 'dinner-vegetables'), foodItem('oliveOil', 6, 'dinner-fat')];
-  const snackStyle = snackStyles.find(style => style !== 'none') || (answers.dietaryStyle === 'vegan' ? 'fruit' : 'dairy');
+  // Ménopause : collation laitière (ou soja enrichi) pour le calcium, si le client l'accepte.
+  const calciumSnack = hormones.calciumFirst && snackStyles.includes('dairy') ? 'dairy' : null;
+  const snackStyle = calciumSnack || snackStyles.find(style => style !== 'none') || (answers.dietaryStyle === 'vegan' ? 'fruit' : 'dairy');
   const snackProtein = snackStyle === 'shake'
     ? orderedChoices(answers.dietaryStyle === 'vegan' ? ['soyProtein'] : ['whey'], ['soyProtein'], answers, seed, restrictions)[0]
     : snackStyle === 'savory'
@@ -341,6 +347,13 @@ export function generateNutritionProfile(answers, userId, options = {}) {
   const standardPlan = buildStandardPlan(answers, formulaTarget, userId);
   const standardTarget = actualTarget(formulaTarget, standardPlan);
   const modes = { standard: { id: 'standard', label: 'Standard', emoji: '💼', desc: 'Journée habituelle personnalisée', target: standardTarget, plan: standardPlan } };
+  const hormones = hormoneAdjustments(answers);
+  // Mode « Fin de cycle » : +~120 kcal (glucides surtout) la semaine avant les règles.
+  if (hormones.cycleMode) {
+    const cycleFormula = { ...formulaTarget, cal: formulaTarget.cal + 120, g: formulaTarget.g + 22, l: formulaTarget.l + 4 };
+    const cyclePlan = normalizePlan(standardPlan, cycleFormula);
+    modes.cycle = { id: 'cycle', label: 'Fin de cycle', emoji: '🌙', desc: 'Les 5 à 7 jours avant tes règles', target: actualTarget(cycleFormula, cyclePlan), plan: cyclePlan };
+  }
   if (shouldCreateHardMode(answers)) {
     const hardFormula = trainingTarget(formulaTarget, answers);
     const hardPlan = normalizePlan(scalePlanForTraining(standardPlan, answers), hardFormula);
@@ -353,6 +366,7 @@ export function generateNutritionProfile(answers, userId, options = {}) {
     questionnaire_json: {
       ...answers,
       personalizationVersion: PERSONALIZATION_VERSION,
+      ...(hormoneAnswersValid(answers) ? { hormoneQuestionnaireVersion: HORMONE_QUESTIONNAIRE_VERSION } : {}),
       deficitProtocolNoticeVersion: Number(answers.deficitProtocolNoticeVersion || DEFICIT_NOTICE_VERSION),
       deficitProtocolNoticeAcknowledgedAt: answers.deficitProtocolNoticeAcknowledgedAt || answers.processAcknowledgedAt || startedAt,
     },
@@ -362,7 +376,9 @@ export function generateNutritionProfile(answers, userId, options = {}) {
       defaultMode: 'standard', phase: 'initial', startedAt, durationWeeks: 3,
       weighInDays: ['lundi', 'mercredi', 'samedi'],
       explanation: 'Trois mesures espacées révèlent la tendance réelle malgré l’eau, le sel, le transit et l’entraînement. Une valeur isolée ne déclenche jamais de correction.',
-      target: standardTarget, formulaTarget, healthAdvisory: getHealthAdvisory(answers), deficitProtocol: deficitProtocolFor(answers, startedAt),
+      target: standardTarget, formulaTarget, healthAdvisory: getHealthAdvisory(answers),
+      deficitProtocol: hormones.deficitProtocol ? deficitProtocolFor(answers, startedAt) : { status: 'not_applicable', reason: 'hormones' },
+      planReasons: hormones.notes,
       phases: [
         { id: 'initial', label: 'Calibration initiale', startWeek: 1, endWeek: 3, weighInDays: ['lundi', 'mercredi', 'samedi'] },
         { id: 'adjustment', label: 'Ajustement progressif', startWeek: 4, endWeek: 8, weighInDays: ['lundi', 'samedi'] },
@@ -376,6 +392,22 @@ export function generateNutritionProfile(answers, userId, options = {}) {
 
 export function needsPersonalizationUpgrade(profile) {
   return Boolean(profile?.profile_id?.startsWith('member-') && Number(profile.calibration_json?.personalizationVersion || 0) < PERSONALIZATION_VERSION);
+}
+
+// Membre existant qui n'a pas encore répondu au complément hormones / cycle.
+export function needsHormoneComplement(profile) {
+  return Boolean(
+    profile?.profile_id?.startsWith('member-')
+    && profile.onboarding_status === 'completed'
+    && !needsPersonalizationUpgrade(profile)
+    && Number(profile.questionnaire_json?.hormoneQuestionnaireVersion || 0) < HORMONE_QUESTIONNAIRE_VERSION
+  );
+}
+
+// Recalcule le plan avec les réponses du complément (le reste du questionnaire ne change pas).
+export function previewHormoneComplement(profile, hormoneAnswers) {
+  const next = previewPersonalizationUpgrade(profile, hormoneAnswers);
+  return { ...next, questionnaire_json: { ...next.questionnaire_json, hormoneQuestionnaireVersion: HORMONE_QUESTIONNAIRE_VERSION, hormoneQuestionnaireCompletedAt: new Date().toISOString() } };
 }
 
 export function needsDeficitProtocolNotice(profile) {
@@ -397,7 +429,7 @@ export function previewPersonalizationUpgrade(profile, supplement) {
   return {
     ...profile,
     display_name: regenerated.display_name,
-    questionnaire_json: { ...answers, personalizationCompletedAt: new Date().toISOString(), personalizationVersion: PERSONALIZATION_VERSION },
+    questionnaire_json: { ...answers, personalizationCompletedAt: new Date().toISOString(), personalizationVersion: PERSONALIZATION_VERSION, ...(hormoneAnswersValid(answers) ? { hormoneQuestionnaireVersion: HORMONE_QUESTIONNAIRE_VERSION } : {}) },
     plan_modes_json: regenerated.plan_modes_json,
     calibration_json: {
       ...profile.calibration_json, ...regenerated.calibration_json,
@@ -428,7 +460,8 @@ export function activateDeficitProtocol(profile, now = new Date()) {
   if (!standard) throw new Error('Le mode Standard est introuvable.');
   const formula = profile.calibration_json?.formulaTarget || standard.target;
   const floor = Math.max(1400, Math.round(Number(formula.bmr || 0) * 1.08));
-  const deficitFormula = { ...formula, cal: Math.max(floor, Math.round(Number(standard.target.cal) * 0.9)), p: Number(standard.target.p), l: Math.max(Math.round(Number(profile.questionnaire_json?.weight || 70) * 0.7), Math.round(Number(standard.target.l) * 0.88)) };
+  const deficitFormula = { ...formula, cal: Math.max(floor, Math.round(Number(standard.target.cal) * 0.9)), p: Number(standard.target.p), l: 0 };
+  deficitFormula.l = Math.max(Math.round(Number(profile.questionnaire_json?.weight || 70) * 0.7), Math.round(Number(standard.target.l) * 0.88), Math.round(deficitFormula.cal * 0.22 / 9));
   deficitFormula.g = Math.max(80, Math.round((deficitFormula.cal - deficitFormula.p * 4 - deficitFormula.l * 9) / 4));
   const deficitPlan = normalizePlan(standard.plan, deficitFormula);
   const activatedAt = now.toISOString();
@@ -451,6 +484,7 @@ const MODE_EXPERIENCE = {
   standard: { label: 'Standard', emoji: '💼', desc: 'Journée habituelle' },
   training: { label: 'Hard', emoji: '🔥', desc: 'Journée avec entraînement' },
   hard: { label: 'Hard', emoji: '🔥', desc: 'Journée avec entraînement' },
+  cycle: { label: 'Fin de cycle', emoji: '🌙', desc: 'Les 5 à 7 jours avant tes règles' },
   rest: { label: 'Déficit', emoji: '📉', desc: 'Ancien mode à remplacer par le questionnaire personnalisé' },
   deficit: { label: 'Déficit', emoji: '📉', desc: 'Journée allégée' },
 };

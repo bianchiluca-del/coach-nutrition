@@ -146,5 +146,5 @@ export default function AuthGate({ children }) {
     return <DeficitProtocolOffer profile={nutritionProfile} onActivate={setNutritionProfile} onLater={() => setProtocolDeferred(true)} />;
   }
 
-  return typeof children === 'function' ? children(session, profileId || nutritionProfile.profile_id, nutritionProfile, accessContext) : children;
+  return typeof children === 'function' ? children(session, profileId || nutritionProfile.profile_id, nutritionProfile, accessContext, setNutritionProfile) : children;
 }

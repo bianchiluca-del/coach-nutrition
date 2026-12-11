@@ -20,10 +20,10 @@ createRoot(document.getElementById('root')).render(
   <StrictMode>
     <AppErrorBoundary>
       <AuthGate>
-        {(session, profileId, nutritionProfile, accessContext) => (
+        {(session, profileId, nutritionProfile, accessContext, setNutritionProfile) => (
           isCoachProspectPreview(window.location.search, accessContext)
             ? <ProspectPreview />
-            : <App session={session} accountProfileId={profileId} nutritionProfile={nutritionProfile} accessContext={accessContext} />
+            : <App session={session} accountProfileId={profileId} nutritionProfile={nutritionProfile} accessContext={accessContext} onProfileUpdate={setNutritionProfile} />
         )}
       </AuthGate>
     </AppErrorBoundary>

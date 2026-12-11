@@ -1,3 +1,5 @@
+import { hormoneContextForAi } from './hormoneProfile.js';
+
 const normalizeText = value => String(value || '').toLowerCase().normalize('NFD')
   .replace(/[\u0300-\u036f]/g, '').replace(/œ/g, 'oe').replace(/[^a-z0-9]+/g, ' ').trim();
 
@@ -9,6 +11,7 @@ const meaningful = value => {
 };
 
 export function hasRelevantHealthContext(questionnaire = {}) {
+  if (Object.keys(hormoneContextForAi(questionnaire)).length) return true;
   return Boolean([
     questionnaire.allergies,
     questionnaire.exclusions,
@@ -25,6 +28,8 @@ export function buildAiHealthContext(questionnaire = {}, consentGranted = false)
     ['sante_traitements', meaningful(questionnaire.medical)],
     ['digestion', meaningful(questionnaire.digestion)],
   ].filter(([, value]) => value));
+  const hormones = hormoneContextForAi(questionnaire);
+  if (Object.keys(hormones).length) context.hormones_energie = hormones;
   return Object.keys(context).length ? JSON.stringify(context) : '';
 }
 

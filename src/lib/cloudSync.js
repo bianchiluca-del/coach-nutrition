@@ -55,6 +55,17 @@ export async function saveNutritionProfile(profile) {
   return data;
 }
 
+// Date des dernières règles : enregistrée dans le profil pour suivre la cliente
+// d'un appareil à l'autre. On ne met à jour que le questionnaire.
+export async function saveCycleStart(profile, dateKey) {
+  const { data, error } = await supabase.from('user_nutrition_profiles')
+    .update({ questionnaire_json: { ...(profile.questionnaire_json || {}), lastPeriodStart: dateKey }, updated_at: new Date().toISOString() })
+    .eq('user_id', profile.user_id)
+    .select().single();
+  if (error) throw error;
+  return data;
+}
+
 export async function loadCloudSnapshot({ userId, profileId, dateKey }) {
   const [dailyResult, preferencesResult, trackingResult] = await Promise.all([
     supabase

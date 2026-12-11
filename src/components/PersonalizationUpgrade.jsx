@@ -2,6 +2,9 @@ import { useMemo, useState } from 'react';
 import { ArrowLeft, Check, Loader2, RefreshCw, ShieldCheck, Sparkles } from 'lucide-react';
 import { PERSONALIZATION_OPTIONS, previewPersonalizationUpgrade, proteinOptionsForDietaryStyle } from '../lib/onboardingPlan';
 import { saveNutritionProfile } from '../lib/cloudSync';
+import { HormoneQuestions } from './HormoneQuestions.jsx';
+import { hormoneAnswersValid } from '../lib/hormoneProfile.js';
+import { PlanReasons } from './PlanReasons.jsx';
 
 const Select = ({ label, hint, children, ...props }) => <label className="block"><span className="mb-1.5 block text-sm font-black text-slate-800">{label}</span>{hint && <span className="mb-2 block text-xs leading-relaxed text-slate-500">{hint}</span>}<select {...props} className="min-h-12 w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 text-base outline-none focus:border-violet-400 focus:ring-4 focus:ring-violet-100">{children}</select></label>;
 const TextArea = ({ label, hint, ...props }) => <label className="block"><span className="mb-1.5 block text-sm font-black text-slate-800">{label}</span>{hint && <span className="mb-2 block text-xs leading-relaxed text-slate-500">{hint}</span>}<textarea {...props} className="min-h-24 w-full resize-y rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3.5 text-base outline-none focus:border-violet-400 focus:ring-4 focus:ring-violet-100" /></label>;
@@ -32,6 +35,15 @@ function defaults(profile) {
     budgetLevel: old.budgetLevel || 'standard',
     batchCooking: old.batchCooking || 'sometimes',
     workMealAccess: old.workMealAccess || 'variable',
+    sex: old.sex || 'male',
+    lifeStage: old.lifeStage || '',
+    pregnancyTrimester: old.pregnancyTrimester || '',
+    periodPattern: old.periodPattern || '',
+    cycleLength: old.cycleLength || '',
+    lastPeriodStart: old.lastPeriodStart || '',
+    heavyPeriods: old.heavyPeriods || 'no',
+    knownConditions: Array.isArray(old.knownConditions) ? old.knownConditions : [],
+    energySigns: Array.isArray(old.energySigns) ? old.energySigns : [],
   };
 }
 
@@ -53,7 +65,7 @@ export default function PersonalizationUpgrade({ profile, onComplete, onLater })
     setForm(previous => ({ ...previous, dietaryStyle, preferredProteins: previous.preferredProteins.filter(value => allowed.has(value)) }));
   };
   const snackValid = form.preferredSnacks.length >= 1 && (Number(form.mealCount) === 3 || form.preferredSnacks.some(value => value !== 'none'));
-  const valid = form.preferredProteins.length >= 2 && form.preferredCarbs.length >= 2 && snackValid && (Number(form.trainingDays) === 0 || form.trainingDayPlan);
+  const valid = form.preferredProteins.length >= 2 && form.preferredCarbs.length >= 2 && snackValid && (Number(form.trainingDays) === 0 || form.trainingDayPlan) && hormoneAnswersValid({ ...form, goal: profile?.questionnaire_json?.goal });
   const currentSummary = useMemo(() => Object.values(profile.plan_modes_json || {}).map(mode => mode.label).join(' · '), [profile]);
 
   const buildPreview = () => {
@@ -75,6 +87,7 @@ export default function PersonalizationUpgrade({ profile, onComplete, onLater })
       <h1 className="mt-1 text-2xl font-black text-slate-950">Voici ton plan réellement personnalisé</h1>
       <p className="mt-2 text-sm leading-relaxed text-slate-600">Rien n’est encore enregistré. Vérifie les modes, le nombre de prises et les aliments proposés.</p>
       <div className="mt-5 grid gap-4 sm:grid-cols-2">{modes.map(mode => <section key={mode.id} className="rounded-3xl border border-slate-200 bg-slate-50 p-4"><div className="flex items-center justify-between gap-2"><h2 className="font-black text-slate-950">{mode.emoji} {mode.label}</h2><span className="rounded-full bg-white px-3 py-1 text-xs font-bold text-violet-700">{mode.target.cal} kcal</span></div><p className="mt-1 text-xs text-slate-500">{mode.desc}</p><div className="mt-3 space-y-2">{mode.plan.map(meal => <div key={meal.id} className="rounded-2xl bg-white p-3"><p className="text-sm font-black text-slate-800">{meal.icon} {meal.name}</p><p className="mt-1 text-xs leading-relaxed text-slate-500">{meal.items.map(item => item.name).join(' · ')}</p></div>)}</div></section>)}</div>
+      <div className="mt-5"><PlanReasons reasons={preview.calibration_json?.planReasons} defaultOpen /></div>
       <div className="mt-5 flex gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-4"><ShieldCheck className="shrink-0 text-emerald-700"/><p className="text-xs leading-relaxed text-emerald-950"><strong>Ton historique est conservé.</strong> Les pesées, mesures, journées enregistrées et analyses précédentes ne sont pas effacées. La validation remplace uniquement la base de tes prochains plans.</p></div>
       {error && <p className="mt-4 rounded-xl bg-red-50 p-3 text-sm font-bold text-red-700">{error}</p>}
       <div className="mt-6 grid grid-cols-2 gap-3"><button type="button" onClick={() => setPreview(null)} disabled={saving} className="min-h-12 rounded-2xl border border-slate-200 px-4 font-bold text-slate-600"><ArrowLeft className="mr-2 inline" size={17}/>Modifier</button><button type="button" onClick={confirm} disabled={saving} className="min-h-12 rounded-2xl bg-gradient-to-r from-violet-600 to-fuchsia-600 px-4 font-black text-white disabled:opacity-50">{saving ? <><Loader2 className="mr-2 inline animate-spin" size={18}/>Enregistrement…</> : 'Confirmer ce nouveau plan'}</button></div>
@@ -93,6 +106,11 @@ export default function PersonalizationUpgrade({ profile, onComplete, onLater })
       <MultiChoice label="Collations acceptées" hint="Avec 4 ou 5 prises, choisis au moins une collation réelle." options={PERSONALIZATION_OPTIONS.snacks} values={form.preferredSnacks} onToggle={toggle('preferredSnacks')}/>{!snackValid && form.preferredSnacks.includes('none') && Number(form.mealCount) > 3 && <p className="rounded-xl bg-amber-50 p-3 text-xs font-bold text-amber-800">Choisis 3 repas si tu ne souhaites aucune collation.</p>}
       <TextArea label="Ce que tu manges réellement aujourd’hui" hint="Repas, horaires, boissons et grignotages : ces détails orientent le plan." value={form.foodHabits} onChange={set('foodHabits')}/><TextArea label="Aliments que tu refuses ou détestes" value={form.dislikedFoods} onChange={set('dislikedFoods')}/>
       <div className="grid gap-4 sm:grid-cols-2"><Select label="Entraînements par semaine" value={form.trainingDays} onChange={set('trainingDays')}>{[0,1,2,3,4,5,6,7].map(value => <option key={value} value={value}>{value}</option>)}</Select><Select label="Plan distinct les jours d’entraînement ?" hint="Le mode Hard est créé uniquement si tu le demandes." value={form.trainingDayPlan} onChange={set('trainingDayPlan')}><option value="">Choisir…</option><option value="yes">Oui</option><option value="no">Non</option></Select><Select label="Intensité" value={form.trainingIntensity} onChange={set('trainingIntensity')}><option value="light">Légère</option><option value="moderate">Modérée</option><option value="intense">Intense</option></Select><Select label="Horaire d’entraînement" value={form.trainingTime} onChange={set('trainingTime')}><option value="morning">Matin</option><option value="midday">Midi</option><option value="evening">Soir</option><option value="variable">Variable</option></Select></div>
+      <section className="rounded-3xl border border-violet-200 bg-violet-50/50 p-4">
+        <h2 className="text-base font-black text-slate-950">Hormones et énergie <span className="ml-1 rounded-full bg-violet-600 px-2 py-0.5 align-middle text-[10px] font-black uppercase text-white">Nouveau</span></h2>
+        <p className="mb-4 mt-1 text-xs leading-relaxed text-slate-600">Ce que tu manges agit sur tes hormones. Ces réponses changent concrètement ton assiette.</p>
+        <HormoneQuestions answers={form} setAnswers={setForm} />
+      </section>
       <div className="grid gap-4 sm:grid-cols-2"><Select label="Temps pour cuisiner" value={form.cookingTime} onChange={set('cookingTime')}><option value="quick">Moins de 15 min</option><option value="moderate">15 à 30 min</option><option value="flexible">Plus de 30 min</option></Select><Select label="Budget" value={form.budgetLevel} onChange={set('budgetLevel')}><option value="low">Économique</option><option value="standard">Standard</option><option value="flexible">Flexible</option></Select><Select label="Batch cooking" value={form.batchCooking} onChange={set('batchCooking')}><option value="never">Jamais</option><option value="sometimes">Parfois</option><option value="often">Souvent</option></Select></div>
     </div>
     <div className="mt-6 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-xs leading-relaxed text-amber-950"><strong>Déficit :</strong> il ne sera pas ajouté maintenant. Après 30 jours d’utilisation, il pourra être proposé comme protocole volontaire de 7 jours uniquement, puis disparaîtra automatiquement.</div>
