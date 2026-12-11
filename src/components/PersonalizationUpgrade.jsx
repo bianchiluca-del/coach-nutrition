@@ -39,6 +39,8 @@ function defaults(profile) {
     lifeStage: old.lifeStage || '',
     pregnancyTrimester: old.pregnancyTrimester || '',
     periodPattern: old.periodPattern || '',
+    cycleLength: old.cycleLength || '',
+    lastPeriodStart: old.lastPeriodStart || '',
     heavyPeriods: old.heavyPeriods || 'no',
     knownConditions: Array.isArray(old.knownConditions) ? old.knownConditions : [],
     energySigns: Array.isArray(old.energySigns) ? old.energySigns : [],

@@ -1,8 +1,10 @@
-import { IRON_PROTEINS, OMEGA3_PROTEINS, SLOW_CARBS, applyHormoneTargets, hormoneAdjustments, prioritize } from './hormoneProfile.js';
+import { IRON_PROTEINS, OMEGA3_PROTEINS, SLOW_CARBS, applyHormoneTargets, hormoneAdjustments, hormoneAnswersValid, prioritize } from './hormoneProfile.js';
 import { getHealthAdvisory } from './healthContext.js';
 import { nameIsExcluded, normalizeRestrictionText, restrictionTagsFor } from './foodRestrictions.js';
 
-export const PERSONALIZATION_VERSION = 3; // v3 : questions hormones et énergie
+export const PERSONALIZATION_VERSION = 2;
+// Complément « Hormones, cycle et énergie » : proposé à part aux membres existants.
+export const HORMONE_QUESTIONNAIRE_VERSION = 1;
 export const DEFICIT_NOTICE_VERSION = 1;
 export const DEFICIT_DELAY_DAYS = 30;
 export const DEFICIT_DURATION_DAYS = 7;
@@ -364,6 +366,7 @@ export function generateNutritionProfile(answers, userId, options = {}) {
     questionnaire_json: {
       ...answers,
       personalizationVersion: PERSONALIZATION_VERSION,
+      ...(hormoneAnswersValid(answers) ? { hormoneQuestionnaireVersion: HORMONE_QUESTIONNAIRE_VERSION } : {}),
       deficitProtocolNoticeVersion: Number(answers.deficitProtocolNoticeVersion || DEFICIT_NOTICE_VERSION),
       deficitProtocolNoticeAcknowledgedAt: answers.deficitProtocolNoticeAcknowledgedAt || answers.processAcknowledgedAt || startedAt,
     },
@@ -391,6 +394,22 @@ export function needsPersonalizationUpgrade(profile) {
   return Boolean(profile?.profile_id?.startsWith('member-') && Number(profile.calibration_json?.personalizationVersion || 0) < PERSONALIZATION_VERSION);
 }
 
+// Membre existant qui n'a pas encore répondu au complément hormones / cycle.
+export function needsHormoneComplement(profile) {
+  return Boolean(
+    profile?.profile_id?.startsWith('member-')
+    && profile.onboarding_status === 'completed'
+    && !needsPersonalizationUpgrade(profile)
+    && Number(profile.questionnaire_json?.hormoneQuestionnaireVersion || 0) < HORMONE_QUESTIONNAIRE_VERSION
+  );
+}
+
+// Recalcule le plan avec les réponses du complément (le reste du questionnaire ne change pas).
+export function previewHormoneComplement(profile, hormoneAnswers) {
+  const next = previewPersonalizationUpgrade(profile, hormoneAnswers);
+  return { ...next, questionnaire_json: { ...next.questionnaire_json, hormoneQuestionnaireVersion: HORMONE_QUESTIONNAIRE_VERSION, hormoneQuestionnaireCompletedAt: new Date().toISOString() } };
+}
+
 export function needsDeficitProtocolNotice(profile) {
   return Boolean(
     profile?.profile_id?.startsWith('member-')
@@ -410,7 +429,7 @@ export function previewPersonalizationUpgrade(profile, supplement) {
   return {
     ...profile,
     display_name: regenerated.display_name,
-    questionnaire_json: { ...answers, personalizationCompletedAt: new Date().toISOString(), personalizationVersion: PERSONALIZATION_VERSION },
+    questionnaire_json: { ...answers, personalizationCompletedAt: new Date().toISOString(), personalizationVersion: PERSONALIZATION_VERSION, ...(hormoneAnswersValid(answers) ? { hormoneQuestionnaireVersion: HORMONE_QUESTIONNAIRE_VERSION } : {}) },
     plan_modes_json: regenerated.plan_modes_json,
     calibration_json: {
       ...profile.calibration_json, ...regenerated.calibration_json,

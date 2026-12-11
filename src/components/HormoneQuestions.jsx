@@ -1,5 +1,7 @@
 import { ShieldCheck } from 'lucide-react';
 import { ENERGY_SIGNS, KNOWN_CONDITIONS, LIFE_STAGES, PERIOD_PATTERNS } from '../lib/hormoneProfile.js';
+import { CYCLE_LENGTHS } from '../lib/cycle.js';
+import { localDateKey } from '../lib/date.js';
 
 // Questions « Hormones et énergie », utilisées dans le questionnaire de départ
 // et dans la mise à jour du plan des membres existants.
@@ -41,9 +43,24 @@ export function HormoneQuestions({ answers, setAnswers }) {
     <div className="space-y-5">
       {female && <>
         <Choice label="Où en es-tu ?" options={LIFE_STAGES} value={stage}
-          onPick={value => setAnswers(previous => ({ ...previous, lifeStage: value, pregnancyTrimester: value === 'pregnant' ? previous.pregnancyTrimester : '', periodPattern: value === 'cycles' ? previous.periodPattern : '' }))} />
+          onPick={value => setAnswers(previous => ({ ...previous, lifeStage: value, pregnancyTrimester: value === 'pregnant' ? previous.pregnancyTrimester : '', periodPattern: value === 'cycles' ? previous.periodPattern : '', cycleLength: value === 'cycles' ? previous.cycleLength : '' }))} />
         {stage === 'pregnant' && <Choice label="Trimestre" columns={3} options={[['1', '1er'], ['2', '2e'], ['3', '3e']]} value={answers.pregnancyTrimester} onPick={value => set('pregnancyTrimester', value)} />}
         {stage === 'cycles' && <Choice label="Tes règles, ces 3 derniers mois" options={PERIOD_PATTERNS} value={answers.periodPattern} onPick={value => set('periodPattern', value)} />}
+        {stage === 'cycles' && answers.periodPattern && answers.periodPattern !== 'absent' && (
+          <div className="space-y-4 rounded-2xl border border-violet-200 bg-violet-50/60 p-3.5">
+            <div>
+              <p className="text-sm font-bold text-slate-800">🌙 On suit ton cycle</p>
+              <p className="mt-1 text-xs leading-relaxed text-slate-600">Ton assiette s’adapte à chaque phase : plus d’énergie la semaine avant tes règles, priorité au fer pendant les règles. L’app te le rappelle au bon moment.</p>
+            </div>
+            <Choice label="Durée habituelle de ton cycle" hint="Du 1er jour des règles au 1er jour des suivantes." columns={2} options={CYCLE_LENGTHS} value={answers.cycleLength} onPick={value => set('cycleLength', value)} />
+            <label className="block">
+              <span className="text-sm font-bold text-slate-800">1er jour de tes dernières règles</span>
+              <span className="mt-1 block text-xs text-slate-500">Facultatif, mais c’est ce qui permet de suivre ton cycle. Tu pourras le mettre à jour dans ton journal.</span>
+              <input type="date" max={localDateKey()} value={answers.lastPeriodStart || ''} onChange={event => set('lastPeriodStart', event.target.value)}
+                className="mt-2 w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-base text-slate-900 outline-none focus:border-violet-400 focus:ring-4 focus:ring-violet-100" />
+            </label>
+          </div>
+        )}
         {['cycles', 'contraception', 'perimenopause'].includes(stage) && (
           <Choice label="Des règles abondantes ?" hint="Par exemple : changer de protection toutes les 1 à 2 h, ou des caillots." columns={2}
             options={[['no', 'Non'], ['yes', 'Oui']]} value={answers.heavyPeriods || 'no'} onPick={value => set('heavyPeriods', value)} />

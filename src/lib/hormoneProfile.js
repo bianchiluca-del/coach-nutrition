@@ -52,6 +52,7 @@ export function hormoneAnswersValid(answers = {}) {
     if (!answers.lifeStage) return false;
     if (answers.lifeStage === 'pregnant' && !answers.pregnancyTrimester) return false;
     if (answers.lifeStage === 'cycles' && !answers.periodPattern) return false;
+    if (answers.lifeStage === 'cycles' && answers.periodPattern !== 'absent' && !answers.cycleLength) return false;
   }
   return list(answers.energySigns).length > 0;
 }
@@ -104,7 +105,7 @@ export function hormoneAdjustments(answers = {}) {
       rules.cycleMode = true;
       note('cycle', '🌙', 'Un mode « Fin de cycle »',
         'Dans la semaine avant tes règles, ton métabolisme au repos monte légèrement (environ 30 à 120 kcal par jour) et la faim aussi. Ce n’est pas un manque de volonté, c’est physiologique.',
-        'Active le mode 🌙 les 5 à 7 jours avant tes règles : un peu plus de glucides et de calories, déjà calculés.');
+        'Le mode 🌙 ajoute un peu de glucides et de calories, déjà calculés. L’app suit ton cycle et te le propose les 7 jours avant tes règles, dans ton journal comme dans Batch.');
       if (answers.periodPattern === 'irregular' && loss) {
         rules.deficitKcal = -150;
         note('irregular', '🔄', 'Cycles irréguliers : déficit plus doux',

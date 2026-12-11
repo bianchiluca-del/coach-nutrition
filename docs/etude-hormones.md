@@ -27,11 +27,23 @@
 4. **Sécurité avant résultat.** Dès qu'un signal d'alerte apparaît (règles absentes, plusieurs signes de manque d'énergie, grossesse), le déficit disparaît. Aucun diagnostic n'est posé.
 5. **Pas de restriction encouragée.** Les questions servent à protéger (repérer le manque d'énergie), jamais à serrer davantage.
 
+## Suivi du cycle (cycles naturels)
+
+- **Questionnaire d'entrée** : durée habituelle du cycle et 1er jour des dernières règles.
+- **Journal** : carte « Jour X · phase » avec un conseil concret par phase (règles : fer + vitamine C ; folliculaire : bon moment pour les séances exigeantes ; ovulation ; lutéale ; fin de cycle : mode 🌙). Bouton « Mes règles ont commencé » pour recaler le suivi.
+- **Mode 🌙 proposé automatiquement** les 7 derniers jours du cycle estimé, dans le journal et dans Batch (type de journée par défaut).
+- Estimation : la 2e moitié du cycle (~14 jours) est la plus stable ; l'ovulation est estimée à J(durée − 14). Ce n'est pas une méthode de contraception.
+
+## Membres existants : complément séparé
+
+Pas de nouveau questionnaire complet : une carte « Complément · 1 min » dans l'onglet Plan ouvre seulement les questions hormones / cycle / énergie, montre ce qui change, puis recalcule le plan. Le reste des réponses ne change pas. La carte disparaît une fois le complément rempli ; « Ma situation a changé » permet de modifier ses réponses plus tard.
+
 ## Limites
 
 - Les effets du cycle sur le métabolisme sont faibles et varient d'une femme à l'autre : le mode 🌙 est un confort, pas une obligation.
 - Le seuil de « disponibilité énergétique » ne se mesure pas sur le terrain. On s'appuie donc sur les signes, comme le recommande le consensus 2025.
-- Les membres existants devront répondre à ces questions (mise à jour du plan, version 3) pour en profiter.
+- Les membres existants en profitent après avoir rempli le complément (facultatif).
+- La date des règles saisie dans le journal est gardée sur le téléphone (non synchronisée entre appareils pour l'instant).
 
 ## Sources
 

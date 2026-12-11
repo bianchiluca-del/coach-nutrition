@@ -22,7 +22,8 @@ test('le questionnaire hormones exige les bonnes réponses selon le profil', () 
   assert.equal(hormoneAnswersValid({ sex: 'male', energySigns: ['none'] }), true);
   assert.equal(hormoneAnswersValid({ sex: 'female', energySigns: ['none'] }), false);
   assert.equal(hormoneAnswersValid({ sex: 'female', lifeStage: 'cycles', energySigns: ['none'] }), false);
-  assert.equal(hormoneAnswersValid({ sex: 'female', lifeStage: 'cycles', periodPattern: 'regular', energySigns: ['none'] }), true);
+  assert.equal(hormoneAnswersValid({ sex: 'female', lifeStage: 'cycles', periodPattern: 'regular', energySigns: ['none'] }), false);
+  assert.equal(hormoneAnswersValid({ sex: 'female', lifeStage: 'cycles', periodPattern: 'regular', cycleLength: 'unknown', energySigns: ['none'] }), true);
   assert.equal(hormoneAnswersValid({ sex: 'female', lifeStage: 'pregnant', energySigns: ['none'] }), false);
 });
 
@@ -93,4 +94,16 @@ test('le contexte hormones part à l’IA seulement avec consentement', () => {
   const answers = { ...base, lifeStage: 'cycles', periodPattern: 'irregular', energySigns: ['fatigue'] };
   assert.equal(buildAiHealthContext(answers, false), '');
   assert.match(buildAiHealthContext(answers, true), /hormones_energie/);
+});
+
+test('complément pour les membres existants, sans refaire tout le questionnaire', async () => {
+  const { needsHormoneComplement, previewHormoneComplement } = await import('../src/lib/onboardingPlan.js');
+  const old = make({ energySigns: undefined, lifeStage: undefined });
+  const member = { ...old, profile_id: 'member-user-1', questionnaire_json: { ...old.questionnaire_json, personalizationVersion: 2, hormoneQuestionnaireVersion: undefined } };
+  assert.equal(needsHormoneComplement(member), true);
+  const updated = previewHormoneComplement(member, { lifeStage: 'cycles', periodPattern: 'regular', cycleLength: '28', energySigns: ['none'], lastPeriodStart: '2026-12-01' });
+  assert.equal(needsHormoneComplement(updated), false);
+  assert.ok(updated.plan_modes_json.cycle);
+  assert.equal(updated.questionnaire_json.preferredProteins.join(), member.questionnaire_json.preferredProteins.join());
+  assert.equal(needsHormoneComplement(make({ lifeStage: 'skip' })), false);
 });

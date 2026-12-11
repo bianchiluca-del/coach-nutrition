@@ -39,7 +39,7 @@ function pepineMessage(planned, total, listCount) {
   return `Ta semaine est prête ! ${listCount} articles t’attendent dans ta liste de courses.`;
 }
 
-export default function WeekPlanner({ storageKey, modes = [], defaultModeId, planForMode, preferences }) {
+export default function WeekPlanner({ storageKey, modes = [], defaultModeId, defaultModeForDay = null, planForMode, preferences }) {
   const todayKey = localDateKey();
   const [weeks, setWeeks] = useState(() => loadWeeks(storageKey));
   const [weekStart, setWeekStart] = useState(() => weekStartKey(todayKey));
@@ -57,7 +57,8 @@ export default function WeekPlanner({ storageKey, modes = [], defaultModeId, pla
   useEffect(() => { if (!days.includes(selectedDay)) setSelectedDay(days.includes(todayKey) ? todayKey : days[0]); }, [days]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const week = weeks[weekStart] || emptyWeek();
-  const modeFor = day => week.modes?.[day] || defaultModeId || modes[0]?.id;
+  // Type de journée : choix du client, sinon proposition (ex. 🌙 en fin de cycle), sinon mode habituel.
+  const modeFor = day => week.modes?.[day] || (modes.some(mode => mode.id === defaultModeForDay?.(day)) ? defaultModeForDay(day) : null) || defaultModeId || modes[0]?.id;
   const planForDay = day => planForMode(modeFor(day)) || [];
 
   const updateWeek = (updater, message) => {

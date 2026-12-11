@@ -3,7 +3,7 @@ import { ChevronDown, Stethoscope, UtensilsCrossed } from 'lucide-react';
 
 // « Pourquoi ton assiette est comme ça » : chaque règle appliquée au plan,
 // expliquée simplement, avec ce que ça change concrètement dans l'assiette.
-export function PlanReasons({ reasons = [], defaultOpen = false }) {
+export function PlanReasons({ reasons = [], defaultOpen = false, onEdit = null }) {
   const [open, setOpen] = useState(defaultOpen);
   const [expanded, setExpanded] = useState(() => (reasons || []).find(item => item.important)?.id || null);
   if (!reasons?.length) return null;
@@ -39,6 +39,7 @@ export function PlanReasons({ reasons = [], defaultOpen = false }) {
               </li>
             );
           })}
+          {onEdit && <li><button type="button" onClick={onEdit} className="min-h-11 w-full rounded-xl border border-stone-200 text-xs font-semibold text-stone-600">Ma situation a changé : modifier mes réponses</button></li>}
           <li className="px-1 pt-1 text-[11px] leading-relaxed text-stone-400">Ces adaptations s’appuient sur des études et recommandations récentes. Elles ne posent aucun diagnostic et ne remplacent pas un professionnel de santé.</li>
         </ul>
       )}

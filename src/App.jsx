@@ -31,6 +31,10 @@ import RecipeCalculator from './components/RecipeCalculator.jsx';
 import { MacroSummary, MealIcon, MealRecipeStrip, PlanMealCard, planTotals } from './components/RecipeKit.jsx';
 import WeekPlanner, { plannedForDay } from './components/WeekPlanner.jsx';
 import { PlanReasons } from './components/PlanReasons.jsx';
+import CycleCard from './components/CycleCard.jsx';
+import HormoneComplement, { HormoneComplementCard } from './components/HormoneComplement.jsx';
+import { needsHormoneComplement } from './lib/onboardingPlan';
+import { cycleInfo, cycleLengthOf, readCycleStart, suggestsCycleMode, tracksCycle } from './lib/cycle.js';
 import AdherencePanel from './components/AdherencePanel.jsx';
 import SupplementsCard from './components/SupplementsCard.jsx';
 import DailyTipModal from './components/DailyTipModal.jsx';
@@ -2740,7 +2744,7 @@ function mealProgress(liveMeal, status, realQty, baseMeal) {
 
 // ===== PLAN ALIMENTAIRE VIEW =====
 // ===== MA SEMAINE (planif + liste de courses) =====
-const WeekView = ({ currentProfile, currentModeId, preferences, weekStorageKey, onHelp }) => {
+const WeekView = ({ currentProfile, currentModeId, preferences, weekStorageKey, onHelp, defaultModeForDay }) => {
   const modes = MODES_BY_PROFILE[currentProfile] || [];
   const planForMode = modeId => (USERS[`${currentProfile}-${modeId}`]?.plan || []).map(m => ({ ...m, items: m.items.filter(i => !i.aiAdded) }));
   return (
@@ -2755,7 +2759,7 @@ const WeekView = ({ currentProfile, currentModeId, preferences, weekStorageKey, 
         </div>
         <p className="mt-1 text-sm text-stone-500">Prévois tes repas, ta liste de courses se fait toute seule.</p>
       </div>
-      <WeekPlanner storageKey={weekStorageKey} modes={modes} defaultModeId={currentModeId} planForMode={planForMode} preferences={preferences} />
+      <WeekPlanner storageKey={weekStorageKey} modes={modes} defaultModeId={currentModeId} defaultModeForDay={defaultModeForDay} planForMode={planForMode} preferences={preferences} />
     </div>
   );
 };
@@ -2772,12 +2776,12 @@ const PlanWeekButton = ({ onOpen }) => (
   </button>
 );
 
-const PlanAlimView = ({ currentProfile, currentModeId, preferences, onUseRecipe, questionnaire, livePlan = [], liveStatus = {}, liveRealQty = {}, consumed, target, remaining, onMealState, weekStorageKey, onOpenWeek, planReasons }) => {
+const PlanAlimView = ({ currentProfile, currentModeId, preferences, onUseRecipe, questionnaire, livePlan = [], liveStatus = {}, liveRealQty = {}, consumed, target, remaining, onMealState, weekStorageKey, onOpenWeek, planReasons, complementCard, onEditReasons }) => {
   const viewSwitch = onOpenWeek ? <PlanWeekButton onOpen={onOpenWeek} /> : null;
-  return <PlanTodayView {...{ currentProfile, currentModeId, preferences, onUseRecipe, questionnaire, livePlan, liveStatus, liveRealQty, consumed, target, remaining, onMealState, weekStorageKey, viewSwitch, planReasons }} />;
+  return <PlanTodayView {...{ currentProfile, currentModeId, preferences, onUseRecipe, questionnaire, livePlan, liveStatus, liveRealQty, consumed, target, remaining, onMealState, weekStorageKey, viewSwitch, planReasons, complementCard, onEditReasons }} />;
 };
 
-const PlanTodayView = ({ currentProfile, currentModeId, preferences, onUseRecipe, questionnaire, livePlan = [], liveStatus = {}, liveRealQty = {}, consumed, target, remaining, onMealState, weekStorageKey, viewSwitch, planReasons }) => {
+const PlanTodayView = ({ currentProfile, currentModeId, preferences, onUseRecipe, questionnaire, livePlan = [], liveStatus = {}, liveRealQty = {}, consumed, target, remaining, onMealState, weekStorageKey, viewSwitch, planReasons, complementCard, onEditReasons }) => {
   const modes = MODES_BY_PROFILE[currentProfile] || [];
   const [selMode, setSelMode] = useState(currentModeId && modes.some(m => m.id === currentModeId) ? currentModeId : (modes[0]?.id || ''));
   const accentGradient = BASE_PROFILE[currentProfile]?.accentGradient || 'from-violet-500 to-indigo-500';
@@ -2798,7 +2802,8 @@ const PlanTodayView = ({ currentProfile, currentModeId, preferences, onUseRecipe
         <p className="mt-1 text-sm text-stone-500">Des plats calés sur tes besoins, qui changent chaque jour.</p>
       </div>
       {viewSwitch}
-      <PlanReasons reasons={planReasons} />
+      {complementCard}
+      <PlanReasons reasons={planReasons} onEdit={onEditReasons} />
       {modes.length > 1 && (
         <div className="flex gap-2 overflow-x-auto pb-1">
           {modes.map(m => (
@@ -3183,7 +3188,7 @@ const storage = window.storage || {
 
 // ===== APP =====
 
-export default function App({ session, accountProfileId, nutritionProfile, accessContext, previewMode = false, onExitPreview }) {
+export default function App({ session, accountProfileId, nutritionProfile, accessContext, previewMode = false, onExitPreview, onProfileUpdate }) {
   registerNutritionProfile(nutritionProfile);
   const allowedUserIds = Object.keys(USERS).filter(uid => USERS[uid].profileId === accountProfileId);
   const accountDefaultUserId = `${accountProfileId}-${DEFAULT_MODE_BY_PROFILE[accountProfileId]}`;
@@ -3227,6 +3232,11 @@ export default function App({ session, accountProfileId, nutritionProfile, acces
   const [tourOpen, setTourOpen] = useState(() => !previewMode && Boolean(session) && !hasSeenTour(session));
   // Visite « Batch cooking » : s'ouvre seule à la première visite de l'onglet, puis via le « ? ».
   const [batchTourOpen, setBatchTourOpen] = useState(false);
+  // Complément « hormones, cycle et énergie » (membres existants, ou pour modifier ses réponses).
+  const [complementOpen, setComplementOpen] = useState(false);
+  const ownProfile = !previewMode && nutritionProfile?.profile_id === accountProfileId;
+  const showComplementCard = ownProfile && Boolean(onProfileUpdate) && needsHormoneComplement(nutritionProfile);
+  const cycleQuestionnaire = ownProfile && tracksCycle(nutritionProfile?.questionnaire_json) ? nutritionProfile.questionnaire_json : null;
   const [journeyOpen, setJourneyOpen] = useState(false);
   const [remindersPrompt, setRemindersPrompt] = useState(() => !previewMode && !remindersPromptDismissed());
   const [journeyHidden, setJourneyHidden] = useState(() => { try { return localStorage.getItem(HIDE_JOURNEY_KEY) === '1'; } catch { return false; } });
@@ -4875,6 +4885,9 @@ export default function App({ session, accountProfileId, nutritionProfile, acces
 
         {/* Profile + Mode Switchers */}
         <div data-tour="modes"><ModeSwitcher currentProfile={currentProfile} currentMode={currentMode} onSelect={handleModeSwitch} /></div>
+        {activeSection === 'journal' && !pastDay && cycleQuestionnaire && currentProfile === accountProfileId && (
+          <CycleCard userId={session?.user?.id} questionnaire={cycleQuestionnaire} hasCycleMode={Boolean(nutritionProfile?.plan_modes_json?.cycle)} currentMode={currentMode} onSwitchMode={handleModeSwitch} />
+        )}
         {progression && !journeyHidden && <JourneyCard progression={progression} lowIntake={lowIntakePattern(adherenceHistory?.series).flagged} onOpen={() => setJourneyOpen(true)} />}
         {remindersPrompt && !tourOpen && hasSeenTour(session) && session?.user?.id && (
           <RemindersCard variant="prompt" userId={session.user.id} weighDays={reminderWeighDays || undefined} onDone={() => setRemindersPrompt(false)} />
@@ -5386,10 +5399,10 @@ export default function App({ session, accountProfileId, nutritionProfile, acces
       {/* Additional sections : même largeur que le Journal (lisible sur grand écran) */}
       <div className="mx-auto max-w-3xl">
       {activeSection === 'plan' && (
-        <div className="pt-2"><PlanAlimView currentProfile={currentProfile} currentModeId={currentMode} preferences={recipePreferences} onUseRecipe={applyRecipeToMeal} questionnaire={questionnaire} livePlan={plan} liveStatus={status} liveRealQty={realQty} consumed={consumed} target={target} remaining={remaining} onMealState={setMealState} weekStorageKey={`week-plan-${session?.user?.id || 'local'}-${currentProfile}`} onOpenWeek={() => { setActiveSection('semaine'); window.scrollTo({ top: 0 }); }} planReasons={currentProfile === accountProfileId ? nutritionProfile?.calibration_json?.planReasons : null} /></div>
+        <div className="pt-2"><PlanAlimView currentProfile={currentProfile} currentModeId={currentMode} preferences={recipePreferences} onUseRecipe={applyRecipeToMeal} questionnaire={questionnaire} livePlan={plan} liveStatus={status} liveRealQty={realQty} consumed={consumed} target={target} remaining={remaining} onMealState={setMealState} weekStorageKey={`week-plan-${session?.user?.id || 'local'}-${currentProfile}`} onOpenWeek={() => { setActiveSection('semaine'); window.scrollTo({ top: 0 }); }} planReasons={currentProfile === accountProfileId ? nutritionProfile?.calibration_json?.planReasons : null} complementCard={showComplementCard && currentProfile === accountProfileId ? <HormoneComplementCard sex={nutritionProfile?.questionnaire_json?.sex} onOpen={() => setComplementOpen(true)} /> : null} onEditReasons={ownProfile && onProfileUpdate && currentProfile === accountProfileId ? () => setComplementOpen(true) : null} /></div>
       )}
       {activeSection === 'semaine' && (
-        <div className="pt-2"><WeekView currentProfile={currentProfile} currentModeId={currentMode} preferences={recipePreferences} weekStorageKey={`week-plan-${session?.user?.id || 'local'}-${currentProfile}`} onHelp={() => setBatchTourOpen(true)} /></div>
+        <div className="pt-2"><WeekView currentProfile={currentProfile} currentModeId={currentMode} preferences={recipePreferences} weekStorageKey={`week-plan-${session?.user?.id || 'local'}-${currentProfile}`} onHelp={() => setBatchTourOpen(true)} defaultModeForDay={cycleQuestionnaire && nutritionProfile?.plan_modes_json?.cycle && currentProfile === accountProfileId ? day => (suggestsCycleMode(cycleInfo({ lastStart: readCycleStart(session?.user?.id, cycleQuestionnaire), length: cycleLengthOf(cycleQuestionnaire), today: day })) ? 'cycle' : null) : null} /></div>
       )}
       {activeSection === 'recettes' && (
         <RecipeCalculator plan={plan} basePlan={basePlan} status={status} consumed={consumed} dayTarget={target} preferences={recipePreferences} onUseRecipe={applyRecipeToMeal} />
@@ -5466,6 +5479,9 @@ export default function App({ session, accountProfileId, nutritionProfile, acces
         todayKey={journalDayKey}
         blocked={Boolean(tourOpen || journeyOpen || scannerTarget || pendingAiHealthRequest || (weighInReminder && !reminderAcknowledged))}
       />
+      {complementOpen && nutritionProfile && (
+        <HormoneComplement profile={nutritionProfile} onClose={() => setComplementOpen(false)} onSaved={saved => { setComplementOpen(false); onProfileUpdate?.(saved); }} />
+      )}
       <GuidedTour
         open={batchTourOpen}
         steps={BATCH_TOUR_STEPS}
