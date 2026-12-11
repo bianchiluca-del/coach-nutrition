@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, ArrowRight, Check, Clock, Loader2, LogOut, Ruler, Save, Scale, ShieldCheck, Sparkles } from 'lucide-react';
 import { supabase } from '../lib/supabaseClient';
 import { generateNutritionProfile, PERSONALIZATION_OPTIONS, proteinOptionsForDietaryStyle } from '../lib/onboardingPlan';
+import { HormoneQuestions } from './HormoneQuestions.jsx';
+import { hormoneAnswersValid } from '../lib/hormoneProfile.js';
 import { saveNutritionProfile } from '../lib/cloudSync';
 import { setCoachDataConsent } from '../lib/coachAccess';
 import { clearOnboardingDraft, loadOnboardingDraft, saveOnboardingDraft } from '../lib/onboardingDraft';
@@ -16,6 +18,7 @@ const initial = {
   cookingTime: 'moderate', budgetLevel: 'standard', batchCooking: 'sometimes',
   workMealAccess: 'microwave', shoppingFrequency: 'weekly',
   allergies: 'aucune', exclusions: '', medical: 'aucun', digestion: 'aucun', constraints: '',
+  lifeStage: '', pregnancyTrimester: '', periodPattern: '', heavyPeriods: 'no', knownConditions: [], energySigns: [],
   waist: '', hips: '', chest: '', arm: '', thigh: '',
   processAcknowledged: false, processAcknowledgedAt: '',
   aiHealthContextConsent: false, aiHealthContextConsentAt: '',
@@ -33,6 +36,7 @@ const steps = [
   { id: 'foods', section: 1, title: 'Tes aliments préférés', subtitle: 'Ton plan sera construit avec eux.' },
   { id: 'snacks', section: 1, title: 'Collations et dégoûts', subtitle: 'Pour ne jamais te proposer ce que tu n’aimes pas.' },
   { id: 'health', section: 1, title: 'Allergies et santé', subtitle: 'Un toucher si tout va bien.' },
+  { id: 'hormones', section: 1, title: 'Hormones et énergie', subtitle: 'Ce que tu manges agit sur tes hormones. 30 secondes pour adapter ton assiette.' },
   { id: 'organisation', section: 2, optional: true, title: 'Ton organisation', subtitle: 'Facultatif : affine les propositions de repas.' },
   { id: 'measures', section: 2, optional: true, title: 'Tes mensurations', subtitle: 'Facultatif : tu pourras les ajouter plus tard dans Mesures.' },
   { id: 'finish', section: 2, title: 'Dernière étape', subtitle: 'Ton plan est créé dès que tu valides.' },
@@ -117,6 +121,7 @@ export default function OnboardingFlow({ session, onComplete, isBetaClient = fal
     sport: !trains || Boolean(answers.trainingDayPlan),
     foods: answers.preferredProteins.length >= 2 && answers.preferredCarbs.length >= 2,
     snacks: snackValid,
+    hormones: hormoneAnswersValid(answers),
     finish: answers.healthDataConsent,
   };
   const blocked = valid[current.id] === false || !(valid[current.id] ?? true) || saving;
@@ -187,7 +192,7 @@ export default function OnboardingFlow({ session, onComplete, isBetaClient = fal
 
       <div className="rounded-[2rem] border border-slate-200 bg-white p-5 shadow-xl shadow-violet-100/50 sm:p-8">
         <div className="mb-5">
-          <div className="mb-3 inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-violet-100 text-violet-700">{current.id === 'measures' ? <Ruler/> : current.id === 'finish' ? <Scale/> : current.id === 'health' ? <ShieldCheck/> : <Sparkles/>}</div>
+          <div className="mb-3 inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-violet-100 text-violet-700">{current.id === 'measures' ? <Ruler/> : current.id === 'finish' ? <Scale/> : current.id === 'health' || current.id === 'hormones' ? <ShieldCheck/> : <Sparkles/>}</div>
           {current.optional && <span className="ml-2 inline-flex rounded-full bg-slate-100 px-2.5 py-1 align-top text-[11px] font-bold text-slate-500">Facultatif</span>}
           <h1 className="mt-1 text-2xl font-black text-slate-950">{current.title}</h1>
           <p className="mt-1 text-sm leading-relaxed text-slate-500">{current.subtitle}</p>
@@ -245,6 +250,8 @@ export default function OnboardingFlow({ session, onComplete, isBetaClient = fal
             <IssueToggle label="Digestion" value={answers.digestion} onChange={setValue('digestion')} placeholder="Ex. ballonnements le soir…"/>
             <div className="flex gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-3"><ShieldCheck className="mt-0.5 shrink-0 text-amber-600" size={18}/><p className="text-xs leading-relaxed text-amber-900">Ces réponses ne bloquent pas ton plan. L’application ne pose aucun diagnostic et ne remplace pas un médecin.</p></div>
           </>}
+
+          {current.id === 'hormones' && <HormoneQuestions answers={answers} setAnswers={setAnswers} />}
 
           {current.id === 'organisation' && <>
             <Chips label="Temps pour cuisiner" columns={3} value={answers.cookingTime} onChange={setValue('cookingTime')} options={[['quick', '< 15 min'], ['moderate', '15-30 min'], ['flexible', '30 min +']]}/>
