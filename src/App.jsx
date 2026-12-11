@@ -2768,7 +2768,7 @@ function mealProgress(liveMeal, status, realQty, baseMeal) {
 
 // ===== PLAN ALIMENTAIRE VIEW =====
 // ===== MA SEMAINE (planif + liste de courses) =====
-const WeekView = ({ currentProfile, currentModeId, preferences, weekStorageKey, onHelp, defaultModeForDay }) => {
+const WeekView = ({ currentProfile, currentModeId, preferences, weekStorageKey, onHelp, defaultModeForDay, guideActive }) => {
   const modes = MODES_BY_PROFILE[currentProfile] || [];
   const planForMode = modeId => (USERS[`${currentProfile}-${modeId}`]?.plan || []).map(m => ({ ...m, items: m.items.filter(i => !i.aiAdded) }));
   return (
@@ -2783,7 +2783,7 @@ const WeekView = ({ currentProfile, currentModeId, preferences, weekStorageKey, 
         </div>
         <p className="mt-1 text-sm text-stone-500">Prévois tes repas, ta liste de courses se fait toute seule.</p>
       </div>
-      <WeekPlanner storageKey={weekStorageKey} modes={modes} defaultModeId={currentModeId} defaultModeForDay={defaultModeForDay} planForMode={planForMode} preferences={preferences} />
+      <WeekPlanner storageKey={weekStorageKey} modes={modes} defaultModeId={currentModeId} defaultModeForDay={defaultModeForDay} planForMode={planForMode} preferences={preferences} guideActive={guideActive} />
     </div>
   );
 };
@@ -5453,7 +5453,7 @@ export default function App({ session, accountProfileId, nutritionProfile, acces
         <div className="pt-2"><PlanAlimView currentProfile={currentProfile} currentModeId={currentMode} preferences={recipePreferences} onUseRecipe={applyRecipeToMeal} questionnaire={questionnaire} livePlan={plan} liveStatus={status} liveRealQty={realQty} consumed={consumed} target={target} remaining={remaining} onMealState={setMealState} weekStorageKey={`week-plan-${session?.user?.id || 'local'}-${currentProfile}`} onOpenWeek={() => { setActiveSection('semaine'); window.scrollTo({ top: 0 }); }} planReasons={currentProfile === accountProfileId ? nutritionProfile?.calibration_json?.planReasons : null} complementCard={showComplementCard && currentProfile === accountProfileId ? <HormoneComplementCard sex={nutritionProfile?.questionnaire_json?.sex} onOpen={() => setComplementOpen(true)} /> : null} onEditReasons={ownProfile && onProfileUpdate && currentProfile === accountProfileId ? () => setComplementOpen(true) : null} /></div>
       )}
       {activeSection === 'semaine' && (
-        <div className="pt-2"><WeekView currentProfile={currentProfile} currentModeId={currentMode} preferences={recipePreferences} weekStorageKey={`week-plan-${session?.user?.id || 'local'}-${currentProfile}`} onHelp={() => setBatchTourOpen(true)} defaultModeForDay={cycleQuestionnaire && nutritionProfile?.plan_modes_json?.cycle && currentProfile === accountProfileId ? day => (suggestsCycleMode(cycleInfo({ lastStart: readCycleStart(session?.user?.id, cycleQuestionnaire), length: cycleLengthOf(cycleQuestionnaire), today: day })) ? 'cycle' : null) : null} /></div>
+        <div className="pt-2"><WeekView currentProfile={currentProfile} currentModeId={currentMode} preferences={recipePreferences} weekStorageKey={`week-plan-${session?.user?.id || 'local'}-${currentProfile}`} onHelp={() => setBatchTourOpen(true)} guideActive={batchTourOpen} defaultModeForDay={cycleQuestionnaire && nutritionProfile?.plan_modes_json?.cycle && currentProfile === accountProfileId ? day => (suggestsCycleMode(cycleInfo({ lastStart: readCycleStart(session?.user?.id, cycleQuestionnaire), length: cycleLengthOf(cycleQuestionnaire), today: day })) ? 'cycle' : null) : null} /></div>
       )}
       {activeSection === 'recettes' && (
         <RecipeCalculator plan={plan} basePlan={basePlan} status={status} consumed={consumed} dayTarget={target} preferences={recipePreferences} onUseRecipe={applyRecipeToMeal} />
