@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { cycleInfo, cycleLengthOf, readCycleStart, saveCycleStart, suggestsCycleMode } from '../lib/cycle.js';
 import { localDateKey } from '../lib/date.js';
@@ -8,14 +8,22 @@ const PHASE_COLORS = { menstrual: 'bg-rose-400', follicular: 'bg-emerald-400', o
 
 // Suivi du cycle dans le journal : phase du jour, conseil concret, et passage
 // au mode 🌙 « Fin de cycle » au bon moment.
-export default function CycleCard({ userId, questionnaire, hasCycleMode, currentMode, onSwitchMode }) {
+export default function CycleCard({ userId, questionnaire, hasCycleMode, currentMode, onSwitchMode, onSyncStart }) {
   const today = localDateKey();
   const length = cycleLengthOf(questionnaire);
   const [start, setStart] = useState(() => readCycleStart(userId, questionnaire));
+  const [syncFailed, setSyncFailed] = useState(false);
+  // Une date saisie sur un autre appareil arrive avec le profil : on la reprend si elle est plus récente.
+  useEffect(() => { setStart(readCycleStart(userId, questionnaire)); }, [userId, questionnaire?.lastPeriodStart]); // eslint-disable-line react-hooks/exhaustive-deps
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState('');
   const info = useMemo(() => cycleInfo({ lastStart: start, length, today }), [start, length, today]);
-  const record = dateKey => { if (!dateKey) return; saveCycleStart(userId, dateKey); setStart(dateKey); setDraft(''); };
+  const record = dateKey => {
+    if (!dateKey) return;
+    saveCycleStart(userId, dateKey); // copie locale : marche aussi hors ligne
+    setStart(dateKey); setDraft('');
+    if (onSyncStart) { setSyncFailed(false); Promise.resolve(onSyncStart(dateKey)).catch(() => setSyncFailed(true)); }
+  };
 
   if (!info) {
     return (
@@ -76,7 +84,8 @@ export default function CycleCard({ userId, questionnaire, hasCycleMode, current
                 <input type="date" max={today} value={draft} onChange={event => { setDraft(event.target.value); record(event.target.value); }} className="w-[8.5rem] bg-transparent text-xs text-stone-900" />
               </label>
             </div>
-            <p className="text-[11px] leading-relaxed text-stone-400">Estimation selon un cycle de {length} jours. Ce n’est pas une méthode de contraception.</p>
+            {syncFailed && <p className="text-[11px] font-semibold text-amber-700">Pas de connexion : la date est gardée sur ce téléphone et sera à ressaisir si tu changes d’appareil.</p>}
+            <p className="text-[11px] leading-relaxed text-stone-400">Estimation selon un cycle de {length} jours, synchronisée sur tous tes appareils. Ce n’est pas une méthode de contraception.</p>
           </div>
         ) : (
           <p className="truncate text-xs text-stone-500">{info.tip}</p>

@@ -43,7 +43,7 @@ Pas de nouveau questionnaire complet : une carte « Complément · 1 min » dans
 - Les effets du cycle sur le métabolisme sont faibles et varient d'une femme à l'autre : le mode 🌙 est un confort, pas une obligation.
 - Le seuil de « disponibilité énergétique » ne se mesure pas sur le terrain. On s'appuie donc sur les signes, comme le recommande le consensus 2025.
 - Les membres existants en profitent après avoir rempli le complément (facultatif).
-- La date des règles saisie dans le journal est gardée sur le téléphone (non synchronisée entre appareils pour l'instant).
+- La date des règles est synchronisée avec le profil en ligne (et gardée sur le téléphone en cas de coupure réseau).
 
 ## Sources
 

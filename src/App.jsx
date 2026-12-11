@@ -34,6 +34,7 @@ import { PlanReasons } from './components/PlanReasons.jsx';
 import CycleCard from './components/CycleCard.jsx';
 import HormoneComplement, { HormoneComplementCard } from './components/HormoneComplement.jsx';
 import { needsHormoneComplement } from './lib/onboardingPlan';
+import { saveCycleStart as saveCycleStartCloud } from './lib/cloudSync';
 import { cycleInfo, cycleLengthOf, readCycleStart, suggestsCycleMode, tracksCycle } from './lib/cycle.js';
 import AdherencePanel from './components/AdherencePanel.jsx';
 import SupplementsCard from './components/SupplementsCard.jsx';
@@ -4886,7 +4887,7 @@ export default function App({ session, accountProfileId, nutritionProfile, acces
         {/* Profile + Mode Switchers */}
         <div data-tour="modes"><ModeSwitcher currentProfile={currentProfile} currentMode={currentMode} onSelect={handleModeSwitch} /></div>
         {activeSection === 'journal' && !pastDay && cycleQuestionnaire && currentProfile === accountProfileId && (
-          <CycleCard userId={session?.user?.id} questionnaire={cycleQuestionnaire} hasCycleMode={Boolean(nutritionProfile?.plan_modes_json?.cycle)} currentMode={currentMode} onSwitchMode={handleModeSwitch} />
+          <CycleCard userId={session?.user?.id} questionnaire={cycleQuestionnaire} hasCycleMode={Boolean(nutritionProfile?.plan_modes_json?.cycle)} currentMode={currentMode} onSwitchMode={handleModeSwitch} onSyncStart={async dateKey => { const saved = await saveCycleStartCloud(nutritionProfile, dateKey); onProfileUpdate?.(saved); }} />
         )}
         {progression && !journeyHidden && <JourneyCard progression={progression} lowIntake={lowIntakePattern(adherenceHistory?.series).flagged} onOpen={() => setJourneyOpen(true)} />}
         {remindersPrompt && !tourOpen && hasSeenTour(session) && session?.user?.id && (
