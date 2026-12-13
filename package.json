@@ -6,11 +6,14 @@
   "description": "Application privée de suivi nutritionnel avec analyse IA facultative",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "vite build && vite build --config vite.sport.config.js",
     "test": "node --test",
     "preview": "vite preview",
     "deploy": "npm run build && gh-pages -d dist",
-    "voix:pepine": "node scripts/voix/textes.mjs | python3 scripts/voix/generer-voix-pepine.py"
+    "voix:pepine": "node scripts/voix/textes.mjs | python3 scripts/voix/generer-voix-pepine.py",
+    "build:sport": "vite build --config vite.sport.config.js",
+    "dev:sport": "vite --config vite.sport.config.js",
+    "bank:sport": "python3 -I sport/scripts/bank/build_bank.py"
   },
   "dependencies": {
     "@sentry/react": "^10.76.2",
