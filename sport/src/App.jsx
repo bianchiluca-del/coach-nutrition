@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Home, ClipboardList, TrendingUp, Dumbbell, Users, LogOut } from 'lucide-react';
 import { generateProgram } from './lib/engine.js';
+import { requestAiProgram } from './lib/ai.js';
+import { Sparkles } from 'lucide-react';
 import { engineAnswers } from './lib/questions.js';
 import { loadLocal, saveLocal, loadCloud, saveCloud, newest, accessContext, supabase } from './lib/storage.js';
 import Bilan from './components/Bilan.jsx';
@@ -106,12 +108,41 @@ export default function App() {
   if (!session && !localMode) return <Login onLocal={() => { localStorage.setItem('coach-sport:local-mode', '1'); setLocalMode(true); }} />;
   if (!state) return <Screen><div className="m-auto text-mute">Chargement…</div></Screen>;
 
-  const createProgram = () => {
-    const program = generateProgram(bank, engineAnswers(state.answers), { seed: Date.now() });
+  // Programme : moteur de règles (sûr, instantané) puis composition par l'IA si connecté.
+  const buildProgram = async () => {
+    const answers = engineAnswers(state.answers);
+    let program = generateProgram(bank, answers, { seed: Date.now() });
+    if (!session) return { ...program, aiError: 'connecte-toi pour que l\u2019IA compose ton programme' };
+    try {
+      const { data } = await supabase.auth.getSession();
+      const token = data.session?.access_token;
+      if (!token) throw new Error('session expirée');
+      const { program: aiProgram, applied } = await requestAiProgram({ bank, answers, program, accessToken: token });
+      return applied ? aiProgram : { ...program, aiError: 'réponse de l\u2019IA inutilisable' };
+    } catch (e) {
+      return { ...program, aiError: e.message || 'IA indisponible' };
+    }
+  };
+
+  const createProgram = async () => {
+    setView('generating');
+    window.scrollTo(0, 0);
+    const program = await buildProgram();
     update({ program, startedAt: new Date().toISOString() });
     setView('ready');
-    window.scrollTo(0, 0);
   };
+
+  if (view === 'generating') {
+    return (
+      <Screen>
+        <div className="m-auto px-8 text-center flex flex-col items-center gap-4">
+          <Sparkles size={40} className="text-lime animate-pulse" />
+          <h1 className="font-display text-[24px] font-bold">L’IA compose ton programme…</h1>
+          <p className="text-[14px] text-mute">Elle lit ton bilan et choisit tes exercices parmi ceux qui sont sûrs pour toi. Ça prend 20 à 60 secondes.</p>
+        </div>
+      </Screen>
+    );
+  }
 
   if (!state.program || view === 'bilan') {
     return (
@@ -141,10 +172,10 @@ export default function App() {
       <main className="flex-1 pb-24">
         {tab === 'today' && <Today state={state} byId={byId} userLabel={name} onStartSession={(day) => setView({ session: day })} onOpenProgress={() => setTab('progress')} />}
         {tab === 'program' && <ProgramTab state={state} bank={bank} byId={byId} onProgram={(program) => update({ program })}
-          onRegenerate={() => update({ program: { ...generateProgram(bank, engineAnswers(state.answers), { seed: Date.now() }) } })} />}
+          onRegenerate={async () => { setView('generating'); const program = await buildProgram(); update({ program }); setView(null); setTab('program'); }} />}
         {tab === 'progress' && <Progress state={state} />}
         {tab === 'bank' && <BankTab bank={bank} answers={engineAnswers(state.answers)} />}
-        {tab === 'coach' && isCoach && <CoachTab bank={bank} byId={byId} />}
+        {tab === 'coach' && isCoach && <CoachTab bank={bank} byId={byId} session={session} />}
         <div className="px-5 pb-4 flex flex-col gap-2">
           <button type="button" onClick={() => { update({ blocIndex: 0 }); setView('bilan'); }} className="h-11 text-[13px] text-mute underline underline-offset-2">Refaire mon bilan</button>
           {session

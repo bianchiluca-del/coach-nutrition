@@ -12,6 +12,9 @@
 //   POST /v1/credits/checkout · POST /v1/stripe/webhook (Stripe uniquement).
 
 import { TASK_TYPES, buildInstructions, validateContext, validateUserMessage } from './prompt.js';
+import { SPORT_SCHEMA, SPORT_USER_MESSAGE, buildSportInstructions, validateSportContext } from './sport.js';
+
+const ALL_TASK_TYPES = [...TASK_TYPES, 'sport_program'];
 import { createCheckoutSession, rpc, verifyStripeSignature } from './billing.js';
 import { reminderMessage, sendPush } from './push.js';
 import {
@@ -158,6 +161,7 @@ export function config(env) {
       daily_analysis: taskCredits('daily_analysis', { daily_analysis: env.CREDITS_DAILY_ANALYSIS }),
       meal_replacement: taskCredits('meal_replacement', { meal_replacement: env.CREDITS_MEAL_REPLACEMENT }),
       strategic_adjustment: taskCredits('strategic_adjustment', { strategic_adjustment: env.CREDITS_STRATEGIC_ADJUSTMENT }),
+      sport_program: taskCredits('sport_program', { sport_program: env.CREDITS_SPORT_PROGRAM }),
     },
     usdToLocal,
     currency,
@@ -242,7 +246,13 @@ const isOutOfOpenAICredit = payload => payload?.error?.code === 'insufficient_qu
   || payload?.error?.code === 'billing_hard_limit_reached';
 
 async function callOpenAI(env, { model, instructions, userMessage, taskType, safetyIdentifier, recovery = false }) {
-  const complex = taskType === 'meal_replacement' || taskType === 'strategic_adjustment';
+  const sport = taskType === 'sport_program';
+  const complex = sport || taskType === 'meal_replacement' || taskType === 'strategic_adjustment';
+  const maxTokens = sport
+    ? (recovery ? MAX_OUTPUT_TOKENS.sportRecovery : MAX_OUTPUT_TOKENS.sport)
+    : recovery
+      ? (complex ? MAX_OUTPUT_TOKENS.complexRecovery : MAX_OUTPUT_TOKENS.dailyRecovery)
+      : (complex ? MAX_OUTPUT_TOKENS.complex : MAX_OUTPUT_TOKENS.daily);
   const response = await fetch('https://api.openai.com/v1/responses', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${env.OPENAI_API_KEY}` },
@@ -250,13 +260,13 @@ async function callOpenAI(env, { model, instructions, userMessage, taskType, saf
       model,
       instructions,
       input: userMessage,
-      max_output_tokens: recovery
-        ? (complex ? MAX_OUTPUT_TOKENS.complexRecovery : MAX_OUTPUT_TOKENS.dailyRecovery)
-        : (complex ? MAX_OUTPUT_TOKENS.complex : MAX_OUTPUT_TOKENS.daily),
+      max_output_tokens: maxTokens,
       reasoning: { effort: complex ? 'medium' : 'low' },
       text: {
         verbosity: 'low',
-        format: { type: 'json_schema', name: 'nutrition_analysis', strict: true, schema: ANALYSIS_SCHEMA },
+        format: sport
+          ? { type: 'json_schema', name: 'sport_program', strict: true, schema: SPORT_SCHEMA }
+          : { type: 'json_schema', name: 'nutrition_analysis', strict: true, schema: ANALYSIS_SCHEMA },
       },
       store: false,
       safety_identifier: safetyIdentifier,
@@ -268,7 +278,7 @@ async function callOpenAI(env, { model, instructions, userMessage, taskType, saf
 // Exécute l'analyse (avec modèle de secours + UNE relance de récupération).
 // Renvoie { ok, status, body, costUsd } — ne touche jamais aux crédits.
 async function runAnalysis(env, { taskType, instructions, userMessage, safetyIdentifier }) {
-  const complex = taskType === 'meal_replacement' || taskType === 'strategic_adjustment';
+  const complex = taskType === 'sport_program' || taskType === 'meal_replacement' || taskType === 'strategic_adjustment';
   const fallbackModel = env.OPENAI_FALLBACK_MODEL?.trim() || DEFAULT_FALLBACK_MODEL;
   let model = complex
     ? (env.OPENAI_COMPLEX_MODEL?.trim() || DEFAULT_COMPLEX_MODEL)
@@ -349,8 +359,9 @@ async function handleAnalysis(request, env, origin, cfg) {
   let body;
   try {
     const raw = await request.text();
-    if (raw.length > 24000) return json({ error: 'Request too large', code: 'request_too_large' }, 413, origin);
+    if (raw.length > 60000) return json({ error: 'Request too large', code: 'request_too_large' }, 413, origin);
     body = JSON.parse(raw);
+    if (raw.length > 24000 && body?.taskType !== 'sport_program') return json({ error: 'Request too large', code: 'request_too_large' }, 413, origin);
   } catch {
     return json({ error: 'Invalid request', code: 'invalid_request' }, 400, origin);
   }
@@ -360,15 +371,20 @@ async function handleAnalysis(request, env, origin, cfg) {
     return json({ error: 'Free prompts are not accepted', code: 'free_prompt_rejected' }, 400, origin);
   }
   const taskType = body.taskType || 'daily_analysis';
-  if (!TASK_TYPES.includes(taskType)) return json({ error: 'Invalid task type', code: 'invalid_task_type' }, 400, origin);
+  if (!ALL_TASK_TYPES.includes(taskType)) return json({ error: 'Invalid task type', code: 'invalid_task_type' }, 400, origin);
 
   let instructions;
   let userMessage;
   try {
+    if (taskType === 'sport_program') {
+      instructions = buildSportInstructions(validateSportContext(body.context));
+      userMessage = SPORT_USER_MESSAGE;
+    } else {
     const context = validateContext(body.context);
     const question = body.userQuestion ? validateUserMessage(body.userQuestion) : null;
     instructions = buildInstructions(context, question);
     userMessage = question || 'Analyse et propose les ajustements nécessaires pour atteindre les cibles.';
+    }
   } catch (error) {
     return json({ error: error.message || 'Invalid context', code: 'invalid_context' }, 400, origin);
   }

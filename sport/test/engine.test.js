@@ -103,3 +103,35 @@ test('progression : semaine 4 allégée, charge suggérée après une séance r�
   assert.equal(suggestLoad(logs, b).kg, 62.5);
   assert.equal(e1rm(100, 1), 100);
 });
+
+import { buildAiContext, mergeAiProgram } from '../src/lib/ai.js';
+
+test('IA : le contexte ne propose que des exercices autorisés, et la fusion rejette le reste', () => {
+  const a = clone(base); a.douleurs = [{ zone: 'Genou', intensite: 5, depuis: '2s3m', quand: ['effort'] }];
+  const prog = generateProgram(bank, a, { seed: 11, today: TODAY });
+  const ctx = buildAiContext(bank, a, prog);
+  assert.equal(ctx.days.length, prog.days.length);
+  for (const d of ctx.days) for (const s of d.slots) for (const c of s.candidates) {
+    assert.ok(!byId.get(c.id).zones.includes('genou'), c.name);
+  }
+  assert.ok(JSON.stringify(ctx).length < 60000);
+  const slot0 = ctx.days[0].slots[0];
+  const pickOk = slot0.candidates[slot0.candidates.length - 1].id;
+  const ai = {
+    summary: 'Résumé', coach_note: 'Go !', reasons: ['Raison 1', 'Raison 2'],
+    days: [{ id: prog.days[0].id, name: 'Force et genoux au calme', blocks: [
+      { slot: 0, exercise_id: pickOk, sets: 4, reps: '6', rest_seconds: 150, tempo: '3-1-1-0', rir: 2, note: 'Descends lentement' },
+      { slot: 1, exercise_id: 'inventé-par-l-ia', sets: 99, reps: '10', rest_seconds: 9999, tempo: 'n’importe', rir: 9, note: 'x' },
+    ] }],
+  };
+  const { program: merged, applied } = mergeAiProgram(prog, ctx, ai, byId);
+  assert.equal(applied, 1);
+  const b0 = merged.days[0].blocks[0];
+  assert.equal(b0.exerciseId, pickOk); assert.equal(b0.sets, 4); assert.equal(b0.rest, 150);
+  const b1 = merged.days[0].blocks[1];
+  assert.equal(b1.exerciseId, prog.days[0].blocks[1].exerciseId, 'exercice inventé refusé');
+  assert.equal(b1.sets, prog.days[0].blocks[1].sets); assert.equal(b1.rest, prog.days[0].blocks[1].rest);
+  assert.equal(b1.tempo, prog.days[0].blocks[1].tempo);
+  assert.equal(merged.days[0].name, 'Force et genoux au calme');
+  assert.equal(merged.status, prog.status, 'l’IA ne change jamais le statut de sécurité');
+});
