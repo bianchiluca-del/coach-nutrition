@@ -3,7 +3,8 @@ import { Play, Sparkles, ShieldAlert, AlertTriangle, RefreshCw, Users, ChevronRi
 import { e1rm, fmtKg, progressSeries, generateProgram } from '../lib/engine.js';
 import { weekPlan, nextSession, programWeek, formatDateFr, sessionForDate, trainingDays, WEEKDAYS_LONG } from '../lib/schedule.js';
 import { engineAnswers } from '../lib/questions.js';
-import { coachClients, coachClientState, coachSaveProgram } from '../lib/storage.js';
+import { coachClients, coachClientState, coachSaveProgram, supabase } from '../lib/storage.js';
+import { requestAiProgram } from '../lib/ai.js';
 import { Screen, TopBar, Primary, Secondary, Card, Badge } from './ui.jsx';
 import ProgramEditor, { BankSearch, ExerciseDetail, blockSummary } from './ProgramEditor.jsx';
 
@@ -32,9 +33,11 @@ export function Ready({ program, onStart, onRedo }) {
   return (
     <Screen>
       <div className="safe-top px-5 flex flex-col gap-4 flex-1">
-        <div className="flex items-center gap-2 text-[12px] font-semibold tracking-wider uppercase text-lime"><Sparkles size={16} /> Créé pour toi par l’IA</div>
+        <div className="flex items-center gap-2 text-[12px] font-semibold tracking-wider uppercase text-lime"><Sparkles size={16} /> {program.ai ? 'Composé pour toi par l’IA' : 'Calculé pour toi'}</div>
         <h1 className="font-display text-[30px] font-bold leading-tight">{program.status === 'bloque' ? 'Ton bilan est envoyé' : 'Ton programme est prêt'}</h1>
         <TriageBanner triage={program.triage} status={program.status} />
+        {program.ai?.coachNote && <div className="rounded-2xl bg-limebg text-[#DDF7A0] px-4 py-3 text-[14px] leading-relaxed">{program.ai.coachNote}</div>}
+        {program.aiError && <div className="rounded-2xl bg-card px-4 py-3 text-[12px] text-mute">Programme calculé par le moteur de règles (IA : {program.aiError}). Il respecte toutes tes réponses.</div>}
         <Card className="flex flex-col gap-3">
           <div className="font-display text-[20px] font-bold">{program.weeks} semaines · niveau {LEVEL_FR[program.level] || program.level}</div>
           <div className="grid grid-cols-3 gap-2">
@@ -271,7 +274,7 @@ export function BankTab({ bank, answers }) {
 
 const STATUS = { actif: ['Actif', 'lime'], a_valider: ['À valider', 'warn'], bloque: ['À appeler', 'danger'] };
 
-export function CoachTab({ bank, byId }) {
+export function CoachTab({ bank, byId, session }) {
   const [clients, setClients] = useState(null);
   const [error, setError] = useState('');
   const [open, setOpen] = useState(null); // { id, label, state }
@@ -304,9 +307,17 @@ export function CoachTab({ bank, byId }) {
             }}><Check size={18} /> {prog.status === 'actif' ? 'Enregistrer les modifications' : 'Valider et envoyer le programme'}</Primary>
             {prog.status === 'bloque' && <p className="text-[12px] text-mute">Programme bloqué (signal rouge) : appelle le client. Pour le débloquer, il refait son bilan après avis médical.</p>}
             <Secondary onClick={async () => {
-              const fresh = generateProgram(bank, engineAnswers(st.answers || {}), { seed: Date.now() });
+              setSaving(true);
+              const answers = engineAnswers(st.answers || {});
+              let fresh = generateProgram(bank, answers, { seed: Date.now() });
+              try {
+                const { data } = await supabase.auth.getSession();
+                const res = await requestAiProgram({ bank, answers, program: fresh, accessToken: data.session?.access_token });
+                if (res.applied) fresh = res.program;
+              } catch (e) { setError(`IA : ${e.message}. Programme calculé par le moteur.`); }
               setOpen({ ...open, state: { ...st, program: { ...fresh, status: prog.status } } });
-            }}><span className="flex items-center justify-center gap-2"><RefreshCw size={16} /> Régénérer avec d’autres exercices</span></Secondary>
+              setSaving(false);
+            }}><span className="flex items-center justify-center gap-2"><RefreshCw size={16} /> {saving ? 'L’IA compose…' : 'Recomposer avec l’IA'}</span></Secondary>
           </>
         )}
         {error && <p className="text-danger text-[13px]">{error}</p>}

@@ -16,7 +16,7 @@ export const OPENAI_PRICES_USD_PER_MTOK = {
 // Plafonds appliqués par le Worker : la facture ne peut pas les dépasser.
 export const MAX_INPUT_TOKENS = 7000; // contexte limité à ~24 000 caractères
 export const MAX_OUTPUT_TOKENS = {
-  daily: 1600, complex: 2200, dailyRecovery: 2800, complexRecovery: 3600,
+  daily: 1600, complex: 2200, dailyRecovery: 2800, complexRecovery: 3600, sport: 6000, sportRecovery: 8000,
 };
 
 // Monnaie de vente = celle du compte Stripe (compte canadien → dollars canadiens).
@@ -57,7 +57,7 @@ export function creditValue(usdToLocal = DEFAULT_USD_TO_LOCAL) {
   return worstCaseUsd(false) * usdToLocal;
 }
 
-export const DEFAULT_TASK_CREDITS = { daily_analysis: 1, meal_replacement: 4, strategic_adjustment: 4 };
+export const DEFAULT_TASK_CREDITS = { daily_analysis: 1, meal_replacement: 4, strategic_adjustment: 4, sport_program: 10 };
 
 export function taskCredits(taskType, overrides = {}) {
   const value = Number(overrides[taskType] ?? DEFAULT_TASK_CREDITS[taskType]);

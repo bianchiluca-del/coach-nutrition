@@ -21,6 +21,7 @@ COACH_UNLIMITED_EMAILS = ""        # le rôle coach Supabase suffit déjà
 CREDITS_DAILY_ANALYSIS = "1"
 CREDITS_MEAL_REPLACEMENT = "4"
 CREDITS_STRATEGIC_ADJUSTMENT = "4"
+CREDITS_SPORT_PROGRAM = "10"        # Coach Sport : création d'un programme
 CURRENCY = "cad"                   # monnaie du compte Stripe
 PACK_PRICES = "3,5,10"
 USD_TO_LOCAL = "1.435"             # 1 $US en $CA, frais de change inclus
