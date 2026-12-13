@@ -172,7 +172,7 @@ export function buildProfile(a = {}, today = new Date()) {
     goal: obj.principal || 'forme',
     secondary: obj.secondaires || [],
     sport: obj.prep === 'specifique' ? obj.sport : null,
-    sessionMinutes: n(sem.duree, 45),
+    sessionMinutes: n(sem.duree, 60),
     days: (sem.jours || []).length || 3,
     likes: a.gouts?.aime || [],
     dislikes: a.gouts?.deteste || [],
@@ -328,6 +328,34 @@ const SPECIAL_BLOCKS = {
   porter: { sets: 3, reps: '40 m', rest: 90, rir: null, tempo: null },
 };
 
+// Durée réelle estimée d'une séance : échauffement + (temps d'effort + repos) de chaque série.
+export const WARMUP_MINUTES = 8;
+function workSeconds(b) {
+  const r = String(b.reps || '');
+  const min = r.match(/(\d+)\s*min/);
+  if (min) return (Number(min[1]) * 60) / Math.max(1, b.sets);
+  const sec = r.match(/(\d+)\s*s\b/);
+  if (sec) return Number(sec[1]);
+  const reps = parseInt(r, 10);
+  return reps ? Math.max(25, reps * 4) : 45;
+}
+export function estimateMinutes(blocks) {
+  return Math.round(WARMUP_MINUTES + blocks.reduce((t, b) => t + (b.sets * (workSeconds(b) + (b.rest || 0))) / 60, 0));
+}
+
+const FILLERS = {
+  complet: ['gainage', 'isolation_bras', 'mollets', 'isolation_jambes', 'porter', 'tirage_h', 'poussee_h', 'mobilite'],
+  completB: ['gainage', 'isolation_jambes', 'isolation_bras', 'porter', 'mollets', 'tirage_v', 'fente', 'mobilite'],
+  haut: ['isolation_bras', 'poussee_h', 'tirage_v', 'gainage', 'isolation_bras', 'mobilite'],
+  bas: ['isolation_jambes', 'squat', 'gainage', 'mollets', 'porter', 'mobilite'],
+  pousse: ['poussee_v', 'isolation_bras', 'gainage', 'mobilite'],
+  tire: ['tirage_v', 'isolation_bras', 'porter', 'mobilite'],
+  jambes: ['fente', 'isolation_jambes', 'mollets', 'gainage', 'mobilite'],
+  hyrox: ['porter', 'fente', 'cardio', 'gainage'],
+  pp1: ['perinee', 'gainage', 'mobilite', 'respiration'],
+  pp2: ['gainage', 'perinee', 'fente', 'tirage_h', 'mobilite'],
+};
+
 function exercisesForMinutes(min) {
   if (min <= 20) return 3;
   if (min <= 30) return 4;
@@ -347,6 +375,8 @@ export function generateProgram(bank, answers, { seed, today = new Date() } = {}
   const used = new Set();
   const goal = p.postpartum && p.ppPhase <= 2 ? 'reprise_pp' : p.goal;
   const count = Math.max(3, Math.round(exercisesForMinutes(p.sessionMinutes) * (p.volumeFactor < 1 ? 0.85 : 1)));
+  const target = p.sessionMinutes;
+  const maxBlocks = target >= 90 ? 13 : target >= 75 ? 11 : target >= 60 ? 9 : target >= 45 ? 8 : 6;
 
   const days = split.map((day, di) => {
     const blocks = [];
@@ -396,7 +426,41 @@ export function generateProgram(bank, answers, { seed, today = new Date() } = {}
       used.add(ex.id);
       blocks.push(block(ex, 'cible', SPECIAL_BLOCKS[ex.pattern] || scheme(goal, 'accessoire', p.level)));
     }
-    return { id: `j${di + 1}`, name: day.name, key: day.key, blocks };
+
+    // Remplir jusqu'à la durée choisie : d'abord des exercices, puis des séries.
+    const fillers = [...(FILLERS[day.key] || FILLERS.complet), ...template];
+    let fi = 0;
+    while (estimateMinutes(blocks) < target - 4 && blocks.length < maxBlocks && fi < fillers.length * 2) {
+      const pattern = fillers[fi % fillers.length];
+      fi += 1;
+      const ex = (p.postpartum && p.ppPhase <= 2 ? pick(bank, p, { pattern, tag: 'postpartum', role: 'accessoire', exclude: used, rand }) : null)
+        || pick(bank, p, { pattern, role: 'accessoire', exclude: used, rand });
+      if (!ex) continue;
+      used.add(ex.id);
+      const special = SPECIAL_BLOCKS[ex.pattern];
+      const base = special && ['perinee', 'respiration', 'mobilite', 'cardio', 'porter'].includes(ex.pattern) ? special
+        : ex.pattern === 'gainage' && !ex.compose ? SPECIAL_BLOCKS.gainage : scheme(goal, 'accessoire', p.level);
+      blocks.push(block(ex, 'accessoire', base, p.volumeFactor));
+    }
+    const maxSets = p.level === 'debutant' ? 3 : 5;
+    let guard = 0;
+    while (estimateMinutes(blocks) < target - 4 && guard < 30) {
+      guard += 1;
+      const b = blocks.filter((x) => x.sets < maxSets && x.role !== 'cible' && !['perinee', 'respiration', 'mobilite', 'cardio'].includes(x.pattern))
+        .sort((x, y) => x.sets - y.sets)[0];
+      if (!b) break;
+      b.sets += 1;
+    }
+    // Trop long (séance courte avec un objectif force) : on retire des séries, puis des accessoires.
+    guard = 0;
+    while (estimateMinutes(blocks) > target + 5 && guard < 40) {
+      guard += 1;
+      const b = blocks.filter((x) => x.sets > 2).sort((x, y) => (x.role === 'principal') - (y.role === 'principal') || y.sets - x.sets)[0];
+      if (b) { b.sets -= 1; continue; }
+      if (blocks.length > 3) { blocks.pop(); continue; }
+      break;
+    }
+    return { id: `j${di + 1}`, name: day.name, key: day.key, blocks, minutes: estimateMinutes(blocks) };
   });
 
   return {

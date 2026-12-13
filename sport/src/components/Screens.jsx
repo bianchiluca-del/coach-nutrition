@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Play, Sparkles, ShieldAlert, AlertTriangle, RefreshCw, Users, ChevronRight, Check } from 'lucide-react';
-import { e1rm, fmtKg, progressSeries, generateProgram } from '../lib/engine.js';
+import { e1rm, fmtKg, progressSeries, generateProgram, estimateMinutes } from '../lib/engine.js';
 import { weekPlan, nextSession, programWeek, formatDateFr, sessionForDate, trainingDays, WEEKDAYS_LONG } from '../lib/schedule.js';
 import { engineAnswers } from '../lib/questions.js';
 import { coachClients, coachClientState, coachSaveProgram, supabase } from '../lib/storage.js';
@@ -29,7 +29,7 @@ export function TriageBanner({ triage, status }) {
 
 export function Ready({ program, onStart, onRedo }) {
   const exCount = new Set(program.days.flatMap((d) => d.blocks.map((b) => b.exerciseId))).size;
-  const mins = program.days[0]?.blocks.length ? Math.round(program.days[0].blocks.reduce((t, b) => t + b.sets * (45 + (b.rest || 0)), 0) / 60) : 0;
+  const mins = program.days.length ? Math.round(program.days.reduce((s, d) => s + estimateMinutes(d.blocks), 0) / program.days.length) : 0;
   return (
     <Screen>
       <div className="safe-top px-5 flex flex-col gap-4 flex-1">
@@ -127,6 +127,7 @@ export function Today({ state, byId, onStartSession, onOpenProgress, userLabel }
             {(!todaySession || doneToday) && next && <span className="text-[12px] text-mute">{next.inDays === 0 ? 'aujourd’hui' : next.inDays === 1 ? 'demain' : WEEKDAYS_LONG[next.date.getDay()]}</span>}
           </div>
           <div className="font-display text-[24px] font-bold leading-tight">{shown.name}</div>
+          <div className="text-[13px] text-mute -mt-2">{shown.blocks.length} exercices · ≈ {estimateMinutes(shown.blocks)} min avec l’échauffement</div>
           <div className="flex flex-col gap-2 text-[14px] text-soft">
             {shown.blocks.slice(0, 4).map((b) => (
               <div key={b.uid} className="flex justify-between gap-3"><span className="truncate">{b.name}</span><span className="text-mute shrink-0">{b.sets} × {b.reps}</span></div>
@@ -330,7 +331,17 @@ export function CoachTab({ bank, byId, session }) {
       <div className="flex items-center gap-2"><Users size={22} className="text-lime" /><h1 className="font-display text-[26px] font-bold">Mes clients</h1></div>
       {error && <p className="text-danger text-[13px]">Impossible de charger les clients : {error}. As-tu exécuté la migration Supabase de Coach Sport ?</p>}
       {clients === null && !error && <p className="text-mute text-[14px]">Chargement…</p>}
-      {clients?.length === 0 && <p className="text-mute text-[14px]">Aucun client n’a encore partagé son bilan sport. Tes clients de Coach Nutrition apparaissent ici dès qu’ils ont fait leur bilan.</p>}
+      {clients?.length === 0 && (
+        <div className="rounded-2xl bg-card p-4 text-[14px] text-soft leading-relaxed flex flex-col gap-2">
+          <p>Aucun client pour l’instant. Pour en ajouter un :</p>
+          <ol className="list-decimal pl-5 flex flex-col gap-1">
+            <li>Dans Coach Nutrition, espace coach, crée un code bêta avec le nom de la personne.</li>
+            <li>Elle crée son compte avec ce code, puis ouvre Coach Sport avec le même compte.</li>
+            <li>Dès qu’elle a fait son bilan, elle apparaît ici avec son nom et son courriel.</li>
+          </ol>
+          <a href="../" className="text-lime font-semibold">Ouvrir Coach Nutrition →</a>
+        </div>
+      )}
       {(clients || []).map((c) => {
         const [label, tone] = STATUS[c.status] || ['Bilan en cours', 'mute'];
         return (
@@ -340,6 +351,7 @@ export function CoachTab({ bank, byId, session }) {
             <div className="w-10 h-10 rounded-full bg-[#2A3440] flex items-center justify-center font-bold text-[13px]">{(c.label || '?').slice(0, 2).toUpperCase()}</div>
             <div className="flex-1 min-w-0">
               <div className="text-[14px] font-semibold truncate">{c.label}</div>
+              {c.email && <div className="text-[12px] text-soft truncate">{c.email}{c.invite_label && c.invite_label !== c.label ? ` · code « ${c.invite_label} »` : ''}</div>}
               <div className="text-[12px] text-mute">{c.sessions || 0} séance{c.sessions > 1 ? 's' : ''} · mis à jour {c.updated_at ? new Date(c.updated_at).toLocaleDateString('fr-CA') : '—'}</div>
             </div>
             <Badge tone={tone}>{label}</Badge>
