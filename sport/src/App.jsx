@@ -170,7 +170,9 @@ export default function App() {
       <div className="safe-top" />
       {syncError && <div className="mx-5 mb-2 rounded-xl bg-card px-3 py-2 text-[12px] text-mute">{syncError}</div>}
       <main className="flex-1 pb-24">
-        {tab === 'today' && <Today state={state} byId={byId} userLabel={name} onStartSession={(day) => setView({ session: day })} onOpenProgress={() => setTab('progress')} />}
+        {tab === 'today' && <Today state={state} byId={byId} userLabel={name} isCoach={isCoach}
+          onSelfValidate={() => update((cur) => ({ program: { ...cur.program, status: 'actif', validatedAt: new Date().toISOString() } }))}
+          onStartSession={(day) => setView({ session: day })} onOpenProgress={() => setTab('progress')} />}
         {tab === 'program' && <ProgramTab state={state} bank={bank} byId={byId} onProgram={(program) => update({ program })}
           onRegenerate={async () => { setView('generating'); const program = await buildProgram(); update({ program }); setView(null); setTab('program'); }} />}
         {tab === 'progress' && <Progress state={state} />}

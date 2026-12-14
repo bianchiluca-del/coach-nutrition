@@ -72,7 +72,7 @@ function Stat({ value, label }) {
   );
 }
 
-export function Today({ state, byId, onStartSession, onOpenProgress, userLabel }) {
+export function Today({ state, byId, onStartSession, onOpenProgress, userLabel, isCoach, onSelfValidate }) {
   const { program, answers, logs } = state;
   const today = new Date();
   const week = programWeek(state.startedAt, today);
@@ -115,6 +115,11 @@ export function Today({ state, byId, onStartSession, onOpenProgress, userLabel }
       </div>
 
       {locked && <TriageBanner triage={program.triage} status={program.status} />}
+      {locked && isCoach && program.status === 'a_valider' && (
+        <button type="button" onClick={onSelfValidate} className="h-12 rounded-2xl border border-lime text-lime font-semibold text-[15px]">
+          Je suis coach : valider ce programme
+        </button>
+      )}
 
       {week > 8 && (
         <div className="rounded-2xl bg-cyanbg text-[#9FE3F7] p-4 text-[14px]">Bravo, ton cycle de 8 semaines est terminé. Refais ton bilan pour un nouveau programme.</div>
