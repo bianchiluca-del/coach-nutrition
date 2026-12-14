@@ -378,10 +378,14 @@ export function generateProgram(bank, answers, { seed, today = new Date() } = {}
   const target = p.sessionMinutes;
   const maxBlocks = target >= 90 ? 13 : target >= 75 ? 11 : target >= 60 ? 9 : target >= 45 ? 8 : 6;
 
+  const rehab = p.postpartum && p.ppPhase <= 2;
   const days = split.map((day, di) => {
+    // En reprise post-partum, les mêmes exercices de rééducation reviennent chaque séance : c'est voulu.
+    if (rehab) used.clear();
     const blocks = [];
     if (day.key === 'cardio') {
       const cardio = pick(bank, p, { pattern: 'cardio', role: 'principal', exclude: used, rand });
+      if (cardio) used.add(cardio.id);
       if (cardio) blocks.push(block(cardio, 'principal', { sets: 1, reps: p.sport === 'course' ? '6 × 800 m' : '30 min', rest: 90, rir: null, tempo: null }));
       for (const pat of ['gainage', 'gainage', 'mobilite']) {
         const ex = pick(bank, p, { pattern: pat, role: 'accessoire', exclude: used, rand });

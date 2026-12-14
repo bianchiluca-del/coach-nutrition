@@ -74,7 +74,8 @@ export function Sheet({ open, onClose, title, children }) {
 export function ExerciseMedia({ ex, className = 'h-[180px]', autoPlayVideo = false }) {
   const [frame, setFrame] = useState(0);
   const [showVideo, setShowVideo] = useState(autoPlayVideo);
-  const imgs = ex?.images || [];
+  const [broken, setBroken] = useState(false);
+  const imgs = broken ? [] : ex?.images || [];
   useEffect(() => {
     if (imgs.length < 2) return undefined;
     const t = setInterval(() => setFrame((f) => (f + 1) % imgs.length), 900);
@@ -87,15 +88,80 @@ export function ExerciseMedia({ ex, className = 'h-[180px]', autoPlayVideo = fal
   return (
     <div className={`relative w-full ${className} rounded-[20px] bg-white overflow-hidden flex items-center justify-center`}>
       {imgs.length ? (
-        <img src={imgs[frame]} alt={`Démonstration : ${ex.name}`} className="w-full h-full object-contain" loading="lazy" />
+        <img src={imgs[frame % imgs.length]} alt={`Démonstration : ${ex.name}`} className="w-full h-full object-contain" loading="lazy" onError={() => setBroken(true)} />
+      ) : ['perinee', 'respiration'].includes(ex.pattern) || ex.tags?.includes('perinee') ? (
+        <BreathingGuide ex={ex} />
       ) : (
-        <div className="text-center text-[13px] text-[#5C6875] px-6">Pas d’image pour cet exercice. Regarde la vidéo YouTube juste en dessous.</div>
+        <StepsCard ex={ex} />
       )}
+      <a href={youtubeUrl(ex)} target="_blank" rel="noreferrer" aria-label={`Voir ${ex.name} sur YouTube`}
+        className="absolute bottom-3 left-3 h-10 px-3 rounded-full bg-[#E62117] text-white text-[13px] font-semibold flex items-center gap-1.5 no-underline">
+        <Play size={14} fill="#FFFFFF" /> YouTube
+      </a>
       {ex.video && (
         <button type="button" onClick={() => setShowVideo(true)} className="absolute bottom-3 right-3 h-10 px-3 rounded-full bg-ink/85 text-lime text-[13px] font-semibold flex items-center gap-1">
           <Play size={14} fill="#C8F031" /> Vidéo
         </button>
       )}
+    </div>
+  );
+}
+
+// Guide animé pour le périnée et la respiration : le cercle grossit à l'inspiration,
+// rétrécit à l'expiration (c'est là qu'on serre et remonte le périnée).
+const BREATH = {
+  'cs-perinee-contraction-rapide': [['Inspire', 3, 'relâche tout'], ['Serre vite', 1, 'serre et remonte, puis relâche']],
+  'cs-perinee-toux': [['Inspire', 3, 'relâche'], ['Serre, puis tousse', 3, 'verrouille avant l’effort']],
+  'cs-respiration-diaphragme': [['Inspire', 4, 'les côtes s’ouvrent'], ['Expire', 6, 'comme dans une paille']],
+};
+const DEFAULT_BREATH = [['Inspire', 4, 'relâche le périnée'], ['Expire et serre', 6, 'serre et remonte le périnée']];
+
+function BreathingGuide({ ex }) {
+  const phases = BREATH[ex.id] || DEFAULT_BREATH;
+  const [i, setI] = useState(0);
+  const [left, setLeft] = useState(phases[0][1]);
+  useEffect(() => {
+    const t = setInterval(() => {
+      setLeft((l) => {
+        if (l > 1) return l - 1;
+        setI((k) => {
+          const next = (k + 1) % phases.length;
+          setLeft(phases[next][1]);
+          return next;
+        });
+        return l;
+      });
+    }, 1000);
+    return () => clearInterval(t);
+  }, [phases]);
+  const [label, secs, hint] = phases[i];
+  const inhale = i === 0;
+  return (
+    <div className="w-full h-full bg-[#0F1A14] flex items-center justify-center gap-6 px-6" role="img" aria-label={`Guide de respiration : ${label}, ${left} secondes`}>
+      <div className="relative w-[120px] h-[120px] flex items-center justify-center shrink-0">
+        <div className="absolute rounded-full bg-lime/20 border-2 border-lime"
+          style={{ width: inhale ? 120 : 56, height: inhale ? 120 : 56, transition: `all ${secs}s ease-in-out` }} />
+        <span className="relative font-display text-[28px] font-bold text-lime">{left}</span>
+      </div>
+      <div className="flex flex-col gap-1">
+        <span className="font-display text-[22px] font-bold text-[#F2F5F7]">{label}</span>
+        <span className="text-[14px] text-soft">{hint}</span>
+      </div>
+    </div>
+  );
+}
+
+function StepsCard({ ex }) {
+  const steps = (ex.instructions || []).slice(0, 3);
+  return (
+    <div className="w-full h-full bg-[#141C26] px-5 py-4 flex flex-col justify-center gap-2.5 overflow-hidden">
+      {steps.map((t, k) => (
+        <div key={k} className="flex gap-3 items-start">
+          <span className="w-7 h-7 shrink-0 rounded-full bg-lime text-ink font-display font-bold text-[14px] flex items-center justify-center">{k + 1}</span>
+          <span className="text-[14px] leading-snug text-[#F2F5F7]">{t}</span>
+        </div>
+      ))}
+      {!steps.length && <span className="text-[14px] text-soft text-center">Regarde la vidéo juste en dessous.</span>}
     </div>
   );
 }

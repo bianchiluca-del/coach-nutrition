@@ -150,3 +150,47 @@ test('durée : la séance remplit le temps choisi (à ±10 min)', () => {
     }
   }
 });
+
+import { PATTERN_LABELS, EQUIPMENT_LABELS, MUSCLE_LABELS } from '../src/lib/engine.js';
+
+test('banque : chaque fiche est complète et cohérente', () => {
+  const ids = new Set();
+  for (const x of bank) {
+    assert.ok(!ids.has(x.id), `id en double ${x.id}`); ids.add(x.id);
+    assert.ok(x.name && x.name.trim().length > 2, `nom vide ${x.id}`);
+    assert.ok(PATTERN_LABELS[x.pattern], `schéma inconnu ${x.id} ${x.pattern}`);
+    for (const e of x.equipment) assert.ok(EQUIPMENT_LABELS[e], `matériel inconnu ${x.id} ${e}`);
+    for (const m of x.muscles) assert.ok(MUSCLE_LABELS[m], `muscle inconnu ${x.id} ${m}`);
+    for (const u of x.images) assert.match(u, /^https:\/\//, `image non https ${x.id}`);
+    assert.ok(Array.isArray(x.instructions), `consignes ${x.id}`);
+  }
+});
+
+test('programmes : 200 profils au hasard, jamais vides, jamais de doublon, jamais d’exercice interdit', () => {
+  const pick = (arr, r) => arr[Math.floor(r() * arr.length)];
+  let s = 7; const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  for (let k = 0; k < 200; k += 1) {
+    const a = {
+      sante: { enceinte: r() < 0.05 ? 'oui' : 'non', semainesGrossesse: 20 },
+      vie: { sexe: pick(['femme', 'homme'], r), sommeil: pick([5, 7, 9], r), stress: pick([3, 6, 9], r) },
+      passe: { anciennete: pick(['jamais', 'lt6m', '6m2a', '2a5a', 'gt5a'], r), maitrise: { squat: pick(['jamais', 'connais', 'maitrise'], r) } },
+      douleurs: r() < 0.3 ? [{ zone: pick(['Genou gauche', 'Bas du dos', 'Épaule droite', 'Cheville / pied'], r), intensite: pick([2, 5], r), depuis: '2s3m', quand: ['effort'] }] : [],
+      femme: r() < 0.2 ? { accouchement: pick(['2026-10-01', '2026-06-01', '2025-12-01'], r), fuites: [pick(['toux', 'saut', 'jamais'], r)] } : {},
+      objectifs: { prep: r() < 0.2 ? 'specifique' : 'generale', sport: pick(['course', 'hyrox', 'ski'], r), principal: pick(['force', 'muscle', 'gras', 'endurance', 'puissance', 'mobilite', 'sante', 'forme'], r), secondaires: [pick(['abdos', 'posture', 'perinee', 'mobilite', 'cardio'], r)] },
+      semaine: { jours: [1, 2, 3, 4, 5, 6].slice(0, 2 + Math.floor(r() * 5)), duree: pick([30, 45, 60, 75, 90], r), lieu: pick(['salle', 'maison', 'dehors'], r), materiel: r() < 0.5 ? ['halteres', 'elastiques'] : [] },
+      gouts: { complexite: pick(['simple', 'equilibre', 'varie'], r), deteste: r() < 0.3 ? ['burpees', 'sauts'] : [] },
+    };
+    const prog = generateProgram(bank, a, { seed: k, today: TODAY });
+    const ids = prog.days.flatMap((d) => d.blocks.map((b) => b.exerciseId));
+    if (prog.goal !== 'reprise_pp') assert.equal(new Set(ids).size, ids.length, `doublon profil ${k}`);
+    for (const d of prog.days) assert.equal(new Set(d.blocks.map((b) => b.exerciseId)).size, d.blocks.length, `doublon dans la séance ${k}`);
+    for (const d of prog.days) {
+      assert.ok(d.blocks.length >= 2, `séance vide profil ${k} ${d.name}`);
+      for (const b of d.blocks) {
+        const ex = byId.get(b.exerciseId);
+        assert.ok(ex, `exercice inconnu ${b.exerciseId}`);
+        assert.ok(b.sets >= 1 && b.sets <= 8 && b.rest >= 0 && b.rest <= 300, `paramètres ${k} ${b.name}`);
+      }
+    }
+  }
+});
