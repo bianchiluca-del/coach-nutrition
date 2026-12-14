@@ -9,7 +9,8 @@
 //   OPENAI_FALLBACK_MODEL.
 //
 // Routes : POST /v1/messages (analyse) · GET /v1/credits/status ·
-//   POST /v1/credits/checkout · POST /v1/stripe/webhook (Stripe uniquement).
+//   POST /v1/credits/checkout · POST /v1/stripe/webhook (Stripe uniquement) ·
+//   POST /v1/sport/notify-coach (Coach Sport : e-mail au coach, secret RESEND_API_KEY).
 
 import { TASK_TYPES, buildInstructions, validateContext, validateUserMessage } from './prompt.js';
 import { SPORT_SCHEMA, SPORT_USER_MESSAGE, buildSportInstructions, validateSportContext } from './sport.js';
@@ -17,6 +18,7 @@ import { SPORT_SCHEMA, SPORT_USER_MESSAGE, buildSportInstructions, validateSport
 const ALL_TASK_TYPES = [...TASK_TYPES, 'sport_program'];
 import { createCheckoutSession, rpc, verifyStripeSignature } from './billing.js';
 import { reminderMessage, sendPush } from './push.js';
+import { buildCoachEmail, sendResendEmail } from './sportNotify.js';
 import {
   DEFAULT_CURRENCY, DEFAULT_USD_TO_LOCAL, MAX_OUTPUT_TOKENS, buildPacks, callCostUsd, creditValue, parsePackPrices, taskCredits,
 } from './pricing.js';
@@ -573,6 +575,31 @@ async function handlePushTest(request, env, origin) {
   return json({ sent, total: subscriptions.length }, sent ? 200 : 502, origin);
 }
 
+
+// Coach Sport : le client vient d'enregistrer un programme « à valider ».
+// On ne fait pas confiance au navigateur : la base relit l'état et n'autorise qu'un e-mail par programme.
+async function handleSportNotify(request, env, origin) {
+  const user = await authenticatedUser(request);
+  if (!user) return json({ error: 'Unauthorized' }, 401, origin);
+  if (!env.RESEND_API_KEY || !env.SPORT_NOTIFY_TO) return json({ emailed: false, reason: 'email_not_configured' }, 200, origin);
+  let notice;
+  try {
+    notice = await rpc(env, SUPABASE_URL, 'sport_claim_coach_notice', { p_client_id: user.id });
+  } catch {
+    return json({ error: 'Database unavailable' }, 503, origin);
+  }
+  if (!notice?.notify) return json({ emailed: false, reason: notice?.reason || 'not_needed' }, 200, origin);
+  try {
+    await sendResendEmail(env.RESEND_API_KEY, buildCoachEmail(notice, {
+      to: env.SPORT_NOTIFY_TO, from: env.SPORT_NOTIFY_FROM, appUrl: env.SPORT_APP_URL,
+    }));
+  } catch (error) {
+    console.error('[sport] e-mail coach en échec', String(error?.message || '').slice(0, 120));
+    return json({ emailed: false, reason: 'email_failed' }, 502, origin);
+  }
+  return json({ emailed: true }, 200, origin);
+}
+
 export default {
   async scheduled(event, env, ctx) {
     ctx.waitUntil(sendDueReminders(env).catch(error => console.error('[push] tâche planifiée en échec', error?.message)));
@@ -608,6 +635,7 @@ export default {
       if (path.endsWith('/push/test') && request.method === 'POST') return await handlePushTest(request, env, origin);
       if (path.endsWith('/credits/status') && request.method === 'GET') return await handleStatus(request, env, origin, cfg);
       if (path.endsWith('/credits/checkout') && request.method === 'POST') return await handleCheckout(request, env, origin, cfg);
+      if (path.endsWith('/sport/notify-coach') && request.method === 'POST') return await handleSportNotify(request, env, origin);
       if (request.method !== 'POST') return json({ error: 'Method not allowed' }, 405, origin);
       return await handleAnalysis(request, env, origin, cfg);
     } catch {
