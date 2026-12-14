@@ -41,7 +41,8 @@ export default function Session({ day, week, byId, logs, onExit, onFinish }) {
   const sug = suggestLoad(logs, b);
   const doneCount = entry.sets.filter((s) => s.done).length;
   const isLast = idx === blocks.length - 1;
-  const bodyweight = !ex || ex.equipment.every((e) => ['poids_du_corps', 'barre_traction', 'trx', 'banc'].includes(e));
+  const LOADED = ['barre', 'halteres', 'kettlebell', 'machine', 'poulie', 'barre_ez', 'ballon_medicinal', 'sandbag', 'sled'];
+  const bodyweight = !ex || !ex.equipment.some((e) => LOADED.includes(e));
   const usesKg = !bodyweight && !['cardio', 'perinee', 'respiration', 'mobilite'].includes(b.pattern);
 
   const setField = (si, patch) => setEntries((all) => all.map((e, i) => (i !== idx ? e : { ...e, sets: e.sets.map((s, j) => (j === si ? { ...s, ...patch } : s)) })));
@@ -70,7 +71,7 @@ export default function Session({ day, week, byId, logs, onExit, onFinish }) {
             <button type="button" aria-label="Voir les consignes" onClick={() => setDetail(ex)} className="w-11 h-11 shrink-0 rounded-full bg-card flex items-center justify-center"><Info size={18} /></button>
           </div>
           <div className="text-[14px] text-mute mt-0.5">
-            {b.sets} séries × {b.reps}{b.rir !== null && b.rir !== undefined ? ` · garde ${b.rir} rep${b.rir > 1 ? 's' : ''} en réserve` : ''}{b.tempo ? ` · tempo ${b.tempo}` : ''}
+            {b.sets} séries × {b.reps}{b.rest ? ` · récup ${b.rest >= 60 ? `${String(b.rest / 60).replace('.', ',')} min` : `${b.rest} s`}` : ''}{b.rir !== null && b.rir !== undefined ? ` · garde ${b.rir} rep${b.rir > 1 ? 's' : ''} en réserve` : ''}{b.tempo ? ` · tempo ${b.tempo}` : ''}
           </div>
         </div>
         {(sug?.text || b.note || b.weekNote) && (
@@ -90,7 +91,7 @@ export default function Session({ day, week, byId, logs, onExit, onFinish }) {
               <span className="font-display font-bold text-center">{si + 1}</span>
               {usesKg
                 ? <input aria-label={`Kilos série ${si + 1}`} inputMode="decimal" value={s.kg} onChange={(e) => setField(si, { kg: e.target.value.replace(',', '.') })} placeholder="kg" className="h-11 w-full min-w-0 rounded-xl bg-[#1A232E] text-center font-semibold" />
-                : <span className="text-[13px] text-mute text-center">{bodyweight ? 'Poids du corps' : ''}</span>}
+                : <span className="text-[13px] text-mute text-center">{bodyweight ? (ex?.equipment.includes('elastiques') ? 'Élastique' : 'Poids du corps') : ''}</span>}
               <input aria-label={`Reps série ${si + 1}`} inputMode="numeric" value={s.reps} onChange={(e) => setField(si, { reps: e.target.value })} placeholder={String(b.reps)} className="h-11 w-full min-w-0 rounded-xl bg-[#1A232E] text-center font-semibold" />
               <button type="button" aria-label={s.done ? `Série ${si + 1} faite` : `Valider la série ${si + 1}`} onClick={() => toggle(si)}
                 className={`w-11 h-11 rounded-xl flex items-center justify-center ${s.done ? 'bg-lime text-ink' : 'bg-line text-[#5C6875]'}`}><Check size={20} strokeWidth={3} /></button>
@@ -104,7 +105,8 @@ export default function Session({ day, week, byId, logs, onExit, onFinish }) {
         <div className="flex justify-between items-center">
           <div>
             <div className="text-[12px] text-mute">Repos</div>
-            <div className="font-display text-[26px] font-bold text-cyan">{rest !== null ? fmtTime(rest) : '—'}</div>
+            <div className="font-display text-[26px] font-bold text-cyan">{rest !== null ? fmtTime(rest) : fmtTime(b.rest || 0)}</div>
+            {rest === null && <div className="text-[11px] text-mute">démarre quand tu coches une série</div>}
           </div>
           {rest !== null
             ? <button type="button" onClick={() => setRest(null)} className="h-10 px-3 rounded-xl bg-line text-[13px] font-semibold">Passer le repos</button>

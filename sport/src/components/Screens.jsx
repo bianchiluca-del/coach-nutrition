@@ -5,6 +5,7 @@ import { weekPlan, nextSession, programWeek, formatDateFr, sessionForDate, train
 import { engineAnswers } from '../lib/questions.js';
 import { coachClients, coachClientState, coachSaveProgram, supabase } from '../lib/storage.js';
 import { requestAiProgram } from '../lib/ai.js';
+import { createBetaInvite } from '../../../src/lib/betaAccess.js';
 import { Screen, TopBar, Primary, Secondary, Card, Badge } from './ui.jsx';
 import ProgramEditor, { BankSearch, ExerciseDetail, blockSummary } from './ProgramEditor.jsx';
 
@@ -278,6 +279,50 @@ export function BankTab({ bank, answers }) {
   );
 }
 
+// Inviter un ami ou un prospect : crée un code (places bêta partagées avec Coach Nutrition)
+// et un lien qui ouvre directement la création de compte dans Coach Sport.
+function InviteCard() {
+  const [name, setName] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [invite, setInvite] = useState(null);
+  const [error, setError] = useState('');
+  const [copied, setCopied] = useState(false);
+  const link = invite ? `${window.location.origin}${window.location.pathname}?code=${encodeURIComponent(invite.code)}` : '';
+  const message = invite ? `Salut ${invite.label} ! Je t’invite sur Coach Sport, mon appli de coaching. Crée ton compte ici, fais ton bilan (12 min) et ton programme se crée tout seul : ${link}` : '';
+  return (
+    <Card className="flex flex-col gap-3">
+      <div className="font-semibold text-[15px]">Inviter un ami ou un prospect</div>
+      {!invite ? (
+        <form className="flex gap-2" onSubmit={async (e) => {
+          e.preventDefault(); setBusy(true); setError('');
+          try { setInvite(await createBetaInvite(name.trim() || null)); setName(''); }
+          catch (err) { setError(/30 places/.test(err.message || '') ? 'Les 30 places sont prises. Supprime une invitation inutilisée dans Coach Nutrition.' : (err.message || 'Erreur')); }
+          finally { setBusy(false); }
+        }}>
+          <label className="sr-only" htmlFor="invite-name">Prénom de la personne</label>
+          <input id="invite-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Prénom (ex. Marc)" className="flex-1 min-w-0 h-12 rounded-xl border border-edge bg-ink px-3.5" />
+          <button type="submit" disabled={busy} className="h-12 px-4 rounded-xl bg-lime text-ink font-bold disabled:opacity-40">{busy ? '…' : 'Créer'}</button>
+        </form>
+      ) : (
+        <div className="flex flex-col gap-2.5">
+          <div className="text-[13px] text-soft">Invitation pour <span className="font-semibold text-[#F2F5F7]">{invite.label}</span>. Code : <span className="font-display font-bold text-lime tracking-wider">{invite.code}</span></div>
+          <div className="text-[12px] text-mute break-all">{link}</div>
+          <div className="grid grid-cols-2 gap-2">
+            <button type="button" onClick={async () => {
+              if (navigator.share) { try { await navigator.share({ title: 'Coach Sport', text: message }); } catch { /* annulé */ } }
+              else window.open(`sms:?&body=${encodeURIComponent(message)}`);
+            }} className="h-12 rounded-xl bg-lime text-ink font-bold">Envoyer</button>
+            <button type="button" onClick={async () => { try { await navigator.clipboard.writeText(message); setCopied(true); } catch { setCopied(false); } }} className="h-12 rounded-xl bg-line font-semibold">{copied ? 'Copié !' : 'Copier le message'}</button>
+          </div>
+          <button type="button" onClick={() => { setInvite(null); setCopied(false); }} className="text-[13px] text-mute h-10">Inviter quelqu’un d’autre</button>
+        </div>
+      )}
+      {error && <p className="text-danger text-[13px]">{error}</p>}
+      <p className="text-[11px] text-mute">Le lien est valable pour une seule personne. Elle apparaît dans ta liste dès qu’elle a fait son bilan.</p>
+    </Card>
+  );
+}
+
 const STATUS = { actif: ['Actif', 'lime'], a_valider: ['À valider', 'warn'], bloque: ['À appeler', 'danger'] };
 
 export function CoachTab({ bank, byId, session }) {
@@ -334,18 +379,11 @@ export function CoachTab({ bank, byId, session }) {
   return (
     <div className="flex flex-col gap-4 px-5 pt-2 pb-6">
       <div className="flex items-center gap-2"><Users size={22} className="text-lime" /><h1 className="font-display text-[26px] font-bold">Mes clients</h1></div>
+      <InviteCard />
       {error && <p className="text-danger text-[13px]">Impossible de charger les clients : {error}. As-tu exécuté la migration Supabase de Coach Sport ?</p>}
       {clients === null && !error && <p className="text-mute text-[14px]">Chargement…</p>}
       {clients?.length === 0 && (
-        <div className="rounded-2xl bg-card p-4 text-[14px] text-soft leading-relaxed flex flex-col gap-2">
-          <p>Aucun client pour l’instant. Pour en ajouter un :</p>
-          <ol className="list-decimal pl-5 flex flex-col gap-1">
-            <li>Dans Coach Nutrition, espace coach, crée un code bêta avec le nom de la personne.</li>
-            <li>Elle crée son compte avec ce code, puis ouvre Coach Sport avec le même compte.</li>
-            <li>Dès qu’elle a fait son bilan, elle apparaît ici avec son nom et son courriel.</li>
-          </ol>
-          <a href="../" className="text-lime font-semibold">Ouvrir Coach Nutrition →</a>
-        </div>
+        <p className="text-[14px] text-mute leading-relaxed">Aucun client pour l’instant. Invite un ami ou un prospect ci-dessus : dès qu’il a fait son bilan, il apparaît ici avec son prénom et son courriel.</p>
       )}
       {(clients || []).map((c) => {
         const [label, tone] = STATUS[c.status] || ['Bilan en cours', 'mute'];

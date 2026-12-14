@@ -9,6 +9,10 @@ import Bilan from './components/Bilan.jsx';
 import Session from './components/Session.jsx';
 import { Ready, Today, ProgramTab, Progress, BankTab, CoachTab } from './components/Screens.jsx';
 import { Screen, Primary } from './components/ui.jsx';
+import { checkBetaInvite, rememberPendingInvite, forgetPendingInvite, pendingInvite, redeemBetaInvite } from '../../src/lib/betaAccess.js';
+import { passwordValidationMessage } from '../../src/lib/passwordPolicy.js';
+
+const inviteFromUrl = () => (new URLSearchParams(window.location.search).get('code') || '').trim().toUpperCase();
 
 function useBank() {
   const [bank, setBank] = useState(null);
@@ -23,30 +27,67 @@ function useBank() {
 }
 
 function Login({ onLocal }) {
+  const urlCode = inviteFromUrl();
+  const [mode, setMode] = useState(urlCode ? 'signup' : 'login');
+  const [code, setCode] = useState(urlCode);
+  const [firstName, setFirstName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
+  const [info, setInfo] = useState('');
   const [busy, setBusy] = useState(false);
+  const signup = mode === 'signup';
   return (
     <Screen>
-      <form className="safe-top px-6 flex-1 flex flex-col justify-center gap-4" onSubmit={async (e) => {
-        e.preventDefault(); setBusy(true); setError('');
-        const { error: err } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
-        if (err) setError('Courriel ou mot de passe incorrect.');
-        setBusy(false);
+      <form className="safe-top px-6 py-6 flex-1 flex flex-col justify-center gap-4" onSubmit={async (e) => {
+        e.preventDefault(); setBusy(true); setError(''); setInfo('');
+        try {
+          if (signup) {
+            const policy = passwordValidationMessage(password);
+            if (policy) throw new Error(policy);
+            if (!firstName.trim()) throw new Error('Écris ton prénom pour que ton coach te reconnaisse.');
+            if (!(await checkBetaInvite(code))) throw new Error('Ce code d’invitation est invalide, expiré ou déjà utilisé.');
+            rememberPendingInvite(code);
+            const { data, error: err } = await supabase.auth.signUp({
+              email: email.trim(), password,
+              options: { emailRedirectTo: window.location.origin + window.location.pathname, data: { first_name: firstName.trim() } },
+            });
+            if (err) { forgetPendingInvite(); throw err; }
+            if (data?.user?.identities?.length === 0) throw new Error('Cette adresse a déjà un compte : connecte-toi avec ton mot de passe.');
+            setInfo(data?.session ? 'Compte créé. Connexion…' : 'Compte créé ! Confirme ton adresse dans le courriel reçu, puis reviens te connecter ici.');
+          } else {
+            const { error: err } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+            if (err) throw new Error('Courriel ou mot de passe incorrect.');
+          }
+        } catch (err) {
+          setError(err.message || 'Une erreur est survenue.');
+        } finally {
+          setBusy(false);
+        }
       }}>
         <div>
           <div className="text-[12px] font-semibold tracking-wider uppercase text-lime">Coach Sport</div>
-          <h1 className="font-display text-[30px] font-bold leading-tight mt-1">Ton coach sportif, dans ta poche</h1>
-          <p className="text-[14px] text-mute mt-2">Connecte-toi avec ton compte Coach Nutrition : c’est le même.</p>
+          <h1 className="font-display text-[30px] font-bold leading-tight mt-1">{signup ? 'Ton coach t’invite' : 'Ton coach sportif, dans ta poche'}</h1>
+          <p className="text-[14px] text-mute mt-2">{signup ? 'Crée ton compte en 30 secondes, puis fais ton bilan : ton programme se crée tout seul.' : 'Connecte-toi avec ton compte Coach Nutrition : c’est le même.'}</p>
         </div>
+        {signup && (
+          <>
+            <label className="block"><span className="text-[13px] text-soft">Code d’invitation</span>
+              <input required value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} className="mt-1.5 h-12 w-full rounded-xl border border-edge bg-card px-3.5 font-semibold tracking-wider" /></label>
+            <label className="block"><span className="text-[13px] text-soft">Prénom</span>
+              <input autoComplete="given-name" required value={firstName} onChange={(e) => setFirstName(e.target.value)} className="mt-1.5 h-12 w-full rounded-xl border border-edge bg-card px-3.5" /></label>
+          </>
+        )}
         <label className="block"><span className="text-[13px] text-soft">Courriel</span>
           <input type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} className="mt-1.5 h-12 w-full rounded-xl border border-edge bg-card px-3.5" /></label>
-        <label className="block"><span className="text-[13px] text-soft">Mot de passe</span>
-          <input type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} className="mt-1.5 h-12 w-full rounded-xl border border-edge bg-card px-3.5" /></label>
+        <label className="block"><span className="text-[13px] text-soft">Mot de passe{signup ? ' (12 caractères, majuscule, chiffre et symbole)' : ''}</span>
+          <input type="password" autoComplete={signup ? 'new-password' : 'current-password'} required value={password} onChange={(e) => setPassword(e.target.value)} className="mt-1.5 h-12 w-full rounded-xl border border-edge bg-card px-3.5" /></label>
         {error && <p className="text-danger text-[13px]">{error}</p>}
-        <Primary type="submit" disabled={busy}>{busy ? 'Connexion…' : 'Me connecter'}</Primary>
-        <a href="../" className="text-center text-[14px] text-lime font-semibold h-11 flex items-center justify-center">Pas de compte ? Crée-le dans Coach Nutrition</a>
+        {info && <p className="text-lime text-[13px]">{info}</p>}
+        <Primary type="submit" disabled={busy}>{busy ? 'Un instant…' : signup ? 'Créer mon compte' : 'Me connecter'}</Primary>
+        <button type="button" onClick={() => { setMode(signup ? 'login' : 'signup'); setError(''); setInfo(''); }} className="text-center text-[14px] text-lime font-semibold h-11">
+          {signup ? 'J’ai déjà un compte : me connecter' : 'J’ai un code d’invitation : créer mon compte'}
+        </button>
         <button type="button" onClick={onLocal} className="text-center text-[13px] text-mute h-11">Essayer sans compte (données sur ce téléphone seulement)</button>
       </form>
     </Screen>
@@ -86,6 +127,8 @@ export default function App() {
     const local = loadLocal(userId);
     setState(local);
     if (session) {
+      const code = pendingInvite();
+      if (code) redeemBetaInvite(code).catch(() => forgetPendingInvite());
       loadCloud().then((cloud) => setState((cur) => newest(cur || local, cloud))).catch(() => setSyncError('Synchro en attente (base Supabase pas encore prête).'));
       accessContext().then((ctx) => setIsCoach(Boolean(ctx.is_coach)));
     }

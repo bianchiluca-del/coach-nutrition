@@ -239,6 +239,20 @@ def from_custom(e):
     return ex
 
 
+# Images empruntées à un exercice équivalent de la banque, pour le module maison.
+IMAGE_FROM = {
+    "cs-pont-fessier-respire": "fe-butt-lift-bridge", "cs-dead-bug-talons": "fe-dead-bug", "cs-dead-bug": "fe-dead-bug",
+    "cs-bird-dog": "wg-1572", "cs-planche-genoux": "fe-plank", "cs-planche-laterale-genoux": "fe-side-bridge",
+    "cs-pallof-press": "fe-pallof-pres", "cs-squat-chaise": "fe-box-squat", "cs-mobilite-thoracique": "fe-torso-rotation",
+    "cs-cat-camel": "fe-cat-stretch", "cs-face-pull": "fe-face-pull", "cs-sled-push": "fe-sled-push",
+    "cs-sled-pull": "fe-backward-drag", "cs-wall-ball": "wg-1100", "cs-sandbag-lunge": "fe-bodyweight-walking-lunge",
+    "cs-farmer-carry": "fe-farmer-walk", "cs-suitcase-carry": "fe-farmer-walk", "cs-rameur": "fe-rowing-stationary",
+    "cs-velo": "fe-bicycling-stationary", "cs-course-fractionne": "fe-running-treadmill", "cs-course-footing": "fe-jogging-treadmill",
+    "cs-nordic": "fe-natural-glute-ham-raise", "cs-step-up": "fe-dumbbell-step-up", "cs-goblet-squat-tempo": "fe-goblet-squat",
+    "cs-hip-thrust-banc": "fe-barbell-hip-thrust", "cs-transverse-allonge": "fe-stomach-vacuum", "cs-marche-progressive": "fe-trail-running-walking",
+}
+
+
 def main(fedb_path, wger_path, out_path):
     fedb = json.loads(Path(fedb_path).read_text())
     wger = json.loads(Path(wger_path).read_text())
@@ -271,9 +285,20 @@ def main(fedb_path, wger_path, out_path):
         bank.append(ex)
     for ex in bank:
         ex.pop("hasFr", None)
+    images_by_id = {x["id"]: x["images"] for x in bank}
     for e in custom:
-        bank.append(from_custom(e))
+        ex = from_custom(e)
+        ex["images"] = list(images_by_id.get(IMAGE_FROM.get(ex["id"]), []))
+        bank.append(ex)
 
+    # Identifiants uniques (deux noms peuvent donner le même identifiant court).
+    seen = {}
+    for x in bank:
+        if x["id"] in seen:
+            seen[x["id"]] += 1
+            x["id"] = "%s-%d" % (x["id"], seen[x["id"]])
+        else:
+            seen[x["id"]] = 1
     # Écarte les fiches vides (ni muscle, ni consigne, ni image).
     bank = [x for x in bank if x["muscles"] or x["instructions"] or x["images"]]
     bank.sort(key=lambda x: (x["source"] != "coach-sport", x["name"].lower()))
