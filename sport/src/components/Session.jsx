@@ -41,7 +41,8 @@ export default function Session({ day, week, byId, logs, onExit, onFinish }) {
   const sug = suggestLoad(logs, b);
   const doneCount = entry.sets.filter((s) => s.done).length;
   const isLast = idx === blocks.length - 1;
-  const usesKg = !['cardio', 'perinee', 'respiration', 'mobilite'].includes(b.pattern);
+  const bodyweight = !ex || ex.equipment.every((e) => ['poids_du_corps', 'barre_traction', 'trx', 'banc'].includes(e));
+  const usesKg = !bodyweight && !['cardio', 'perinee', 'respiration', 'mobilite'].includes(b.pattern);
 
   const setField = (si, patch) => setEntries((all) => all.map((e, i) => (i !== idx ? e : { ...e, sets: e.sets.map((s, j) => (j === si ? { ...s, ...patch } : s)) })));
   const toggle = (si) => {
@@ -82,14 +83,14 @@ export default function Session({ day, week, byId, logs, onExit, onFinish }) {
 
         <div className="flex flex-col gap-2">
           <div className="grid grid-cols-[36px_1fr_1fr_48px] gap-2 text-[11px] text-mute uppercase tracking-wide px-1">
-            <span>Série</span><span>{usesKg ? 'Kg' : ''}</span><span>Reps</span><span />
+            <span>Série</span><span>{usesKg ? 'Kg' : bodyweight ? 'Charge' : ''}</span><span>Reps</span><span />
           </div>
           {entry.sets.map((s, si) => (
             <div key={si} className={`grid grid-cols-[36px_1fr_1fr_48px] gap-2 items-center rounded-2xl px-1 py-1.5 ${s.done ? 'bg-[#15241A]' : 'bg-card'}`}>
               <span className="font-display font-bold text-center">{si + 1}</span>
               {usesKg
                 ? <input aria-label={`Kilos série ${si + 1}`} inputMode="decimal" value={s.kg} onChange={(e) => setField(si, { kg: e.target.value.replace(',', '.') })} placeholder="kg" className="h-11 w-full min-w-0 rounded-xl bg-[#1A232E] text-center font-semibold" />
-                : <span />}
+                : <span className="text-[13px] text-mute text-center">{bodyweight ? 'Poids du corps' : ''}</span>}
               <input aria-label={`Reps série ${si + 1}`} inputMode="numeric" value={s.reps} onChange={(e) => setField(si, { reps: e.target.value })} placeholder={String(b.reps)} className="h-11 w-full min-w-0 rounded-xl bg-[#1A232E] text-center font-semibold" />
               <button type="button" aria-label={s.done ? `Série ${si + 1} faite` : `Valider la série ${si + 1}`} onClick={() => toggle(si)}
                 className={`w-11 h-11 rounded-xl flex items-center justify-center ${s.done ? 'bg-lime text-ink' : 'bg-line text-[#5C6875]'}`}><Check size={20} strokeWidth={3} /></button>

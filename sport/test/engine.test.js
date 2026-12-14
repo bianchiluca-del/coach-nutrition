@@ -135,3 +135,18 @@ test('IA : le contexte ne propose que des exercices autorisés, et la fusion rej
   assert.equal(merged.days[0].name, 'Force et genoux au calme');
   assert.equal(merged.status, prog.status, 'l’IA ne change jamais le statut de sécurité');
 });
+
+import { estimateMinutes } from '../src/lib/engine.js';
+
+test('durée : la séance remplit le temps choisi (à ±10 min)', () => {
+  for (const duree of [30, 45, 60, 75, 90]) {
+    for (const anciennete of ['jamais', '2a5a']) {
+      const a = clone(base); a.passe = { anciennete, maitrise: {} }; a.semaine.duree = duree;
+      const prog = generateProgram(bank, a, { seed: 4, today: TODAY });
+      for (const d of prog.days) {
+        const m = estimateMinutes(d.blocks);
+        assert.ok(m >= duree - 10 && m <= duree + 10, `${anciennete} ${duree} min → ${m} min (${d.name})`);
+      }
+    }
+  }
+});
