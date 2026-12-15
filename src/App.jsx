@@ -70,6 +70,7 @@ import {
   saveTracking,
 } from './lib/cloudSync';
 import { reportAppError } from './lib/monitoring';
+import { parseQty, portionFor, portionShortcuts, realCountFromInput, realUnitLabel } from './lib/portions';
 
 // Parse la valeur en grammes depuis une string comme "120 g", "400g", "2 pieces" etc.
 function parseGrams(qtyStr) {
@@ -1522,7 +1523,9 @@ const MealCard = ({ meal, status, realQty, isCollapsed, onToggleCollapse, onTogg
             const searchResults = searchQ.length >= 2
               ? allFoods.filter(f => f.name.toLowerCase().includes(searchQ)).slice(0, 10)
               : [];
-            const origGrams = parseGrams(item.qty) || 100;
+            const parsedQty = parseQty(item.qty);
+            const itemPortion = parsedQty?.unit === 'piece' ? portionFor(item.name) : null;
+            const origGrams = itemPortion ? Math.round(parsedQty.value * itemPortion.grams) : (parseGrams(item.qty) || 100);
             // Ligne recalculée selon le grammage RÉEL saisi (si coché + différent du plan)
             const _realG = realQty?.[key];
             const _origG = parseGrams(item.qty);
@@ -1644,20 +1647,31 @@ const MealCard = ({ meal, status, realQty, isCollapsed, onToggleCollapse, onTogg
                       onChange={e => {
                         const raw = e.target.value;
                         setInputDrafts(d => ({ ...d, [`${meal.id}-${item.id}`]: raw }));
-                        const v = parseFloat(raw);
-                        if (!isNaN(v) && v > 0) onSetRealQty(meal.id, item.id, v);
+                        const v = parseFloat(raw.replace(',', '.'));
+                        if (!isNaN(v) && v > 0) onSetRealQty(meal.id, item.id, realCountFromInput(item, v).value);
                       }}
                       onBlur={() => setInputDrafts(d => { const n={...d}; delete n[`${meal.id}-${item.id}`]; return n; })}
                       className="w-16 text-center text-sm font-bold text-emerald-800 bg-white border border-emerald-300 rounded-md px-1.5 py-0.5 focus:outline-none focus:ring-1 focus:ring-emerald-400"
                     />
-                    <span className="text-[11px] text-emerald-600">g</span>
+                    <span className="text-[11px] text-emerald-600">{realUnitLabel(item)}</span>
+                    {(() => {
+                      const draft = parseFloat(String(inputDrafts[`${meal.id}-${item.id}`] ?? '').replace(',', '.'));
+                      const conv = realCountFromInput(item, draft);
+                      return conv.converted ? (
+                        <span className="text-[11px] text-emerald-700 font-medium">{conv.grams} g = {String(conv.value).replace('.', ',')} œuf(s)</span>
+                      ) : null;
+                    })()}
                     {realQty[`${meal.id}-${item.id}`] !== undefined &&
-                     realQty[`${meal.id}-${item.id}`] !== parseGrams(item.qty) && (
-                      <span className="text-[11px] text-emerald-600 font-medium">
-                        ({realQty[`${meal.id}-${item.id}`] > parseGrams(item.qty) ? '+' : ''}
-                        {Math.round((realQty[`${meal.id}-${item.id}`] - parseGrams(item.qty)))}g vs plan)
-                      </span>
-                    )}
+                     realQty[`${meal.id}-${item.id}`] !== parseGrams(item.qty) &&
+                     inputDrafts[`${meal.id}-${item.id}`] === undefined && (() => {
+                      const diff = realQty[`${meal.id}-${item.id}`] - parseGrams(item.qty);
+                      const piece = parseQty(item.qty)?.unit === 'piece';
+                      return (
+                        <span className="text-[11px] text-emerald-600 font-medium">
+                          ({diff > 0 ? '+' : ''}{piece ? String(Math.round(diff * 10) / 10).replace('.', ',') : Math.round(diff)}{piece ? '' : 'g'} vs plan)
+                        </span>
+                      );
+                    })()}
                   </div>
                 )}
 
@@ -1967,7 +1981,7 @@ const MealCard = ({ meal, status, realQty, isCollapsed, onToggleCollapse, onTogg
                         {results.map(food => (
                           <button
                             key={food.name}
-                            onClick={() => setAddPanel(p => ({ ...p, selected: food, grams: 100 }))}
+                            onClick={() => setAddPanel(p => ({ ...p, selected: food, grams: portionFor(food.name)?.grams || 100 }))}
                             className="w-full text-left flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg border border-transparent hover:border-slate-200 hover:bg-white transition-all"
                           >
                             <span className="text-sm font-medium text-slate-800 flex-1">{food.name}</span>
@@ -2008,6 +2022,17 @@ const MealCard = ({ meal, status, realQty, isCollapsed, onToggleCollapse, onTogg
                     />
                     <span className="text-[12px] text-slate-500">g</span>
                   </div>
+                  {portionShortcuts(addPanel.selected).length > 0 && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {portionShortcuts(addPanel.selected).map(sc => (
+                        <button key={sc.count} type="button"
+                          onClick={() => setAddPanel(p => ({ ...p, grams: sc.grams }))}
+                          className={`px-2.5 py-1.5 rounded-lg border text-[12px] font-semibold ${Number(addPanel.grams) === sc.grams ? 'bg-slate-800 text-white border-slate-800' : 'bg-white text-slate-700 border-slate-200'}`}>
+                          {sc.label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                   <button
                     onClick={() => {
                       const grams = parseFloat(addPanel.grams) || 100;

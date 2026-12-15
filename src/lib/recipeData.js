@@ -15,7 +15,7 @@ export const RECIPE_FOODS = {
   tuna: { name: 'Thon au naturel', note: 'égoutté', cal: 116, p: 26, g: 0, l: 1, step: 5, max: 200, tags: ['fish'], swaps: ['chicken'] },
   smokedSalmon: { name: 'Saumon fumé', cal: 180, p: 22, g: 0, l: 10, step: 5, max: 150, tags: ['fish'] },
   chickenHam: { name: 'Jambon de poulet', cal: 105, p: 20, g: 1.5, l: 2, step: 5, max: 150, tags: ['poultry'] },
-  eggs: { name: 'Œuf', plural: 'Œufs', piece: true, pieceWeight: 55, cal: 72, p: 6.3, g: 0.4, l: 4.8, step: 1, max: 5, tags: ['egg'] },
+  eggs: { name: 'Œuf', plural: 'Œufs', piece: true, pieceWeight: 53, cal: 76, p: 6.9, g: 0.5, l: 5.3, step: 1, max: 5, tags: ['egg'] },
   eggWhite: { name: 'Blancs d’œufs liquides', cal: 52, p: 11, g: 0.7, l: 0.2, step: 10, max: 300, tags: ['egg'] },
   skyr: { name: 'Skyr nature', cal: 62, p: 10.5, g: 4, l: 0.2, step: 10, max: 400, tags: ['dairy'], swaps: ['soyYogurt'] },
   cottage: { name: 'Cottage cheese', cal: 98, p: 11.5, g: 3.4, l: 4.3, step: 10, max: 300, tags: ['dairy'], swaps: ['skyr'] },
