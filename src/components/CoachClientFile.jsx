@@ -11,6 +11,7 @@ import SupplementsCard from './SupplementsCard.jsx';
 import { buildAdherenceHistory, dayAdherence, targetForPlan } from '../lib/adherence.js';
 import { lowIntakePattern } from '../lib/wellbeing.js';
 import { buildCoachDayView } from '../lib/coachDayView.js';
+import { goalLabel, goalReviewState } from '../lib/goalReview.js';
 
 const formatDate = value => {
   if (!value) return '—';
@@ -243,7 +244,7 @@ export default function CoachClientFile({ client, onBack }) {
           ? <div><p className="mb-2 px-1 text-xs font-black uppercase tracking-widest text-slate-400">Aujourd’hui · carte du jour</p><CoachDayCard row={todayDaily} target={targetForMode(todayDaily.mode_id)} /><p className="mt-2 px-1 text-xs text-slate-400">Dernière synchronisation : {formatDateTime(todayDaily.updated_at)}</p></div>
           : <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"><p className="text-xs font-black uppercase tracking-widest text-slate-400">Aujourd’hui · {currentMode}</p><h2 className="mt-1 font-black text-slate-900">Rien de coché aujourd’hui</h2><p className="mt-1 text-sm text-slate-500">Le client n’a pas encore ouvert ou coché son Journal aujourd’hui.</p><p className="mt-2 text-xs text-slate-400">Dernière synchronisation : {formatDateTime(latestDaily?.updated_at)}</p></section>}
         <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"><h2 className="font-black text-slate-900">Point de départ</h2><div className="mt-3 grid grid-cols-2 gap-2 text-sm">{[
-          ['Objectif', questionnaire.goal], ['Poids', questionnaire.weight ? `${questionnaire.weight} kg` : '—'],
+          ['Objectif', goalLabel(questionnaire.goal)], ['Point objectif', (() => { const st = goalReviewState(file?.profile); return st.due ? 'À faire' : st.lastReviewAt ? `Fait le ${formatDate(st.lastReviewAt)}` : `Prévu le ${formatDate(st.nextReviewAt)}`; })()], ['Poids', questionnaire.weight ? `${questionnaire.weight} kg` : '—'],
           ['Taille', questionnaire.height ? `${questionnaire.height} cm` : '—'], ['Entraînements', questionnaire.trainingDays ? `${questionnaire.trainingDays}/semaine` : '—'],
           ['Activité', questionnaire.activity], ['Sommeil', questionnaire.sleep ? `${questionnaire.sleep} h` : '—'],
         ].map(([label, value]) => <div key={label} className="rounded-xl bg-slate-50 p-3"><p className="text-[10px] font-bold uppercase text-slate-400">{label}</p><p className="mt-0.5 font-bold text-slate-800">{value || '—'}</p></div>)}</div></section>
