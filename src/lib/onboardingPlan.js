@@ -37,7 +37,7 @@ export function proteinOptionsForDietaryStyle(style = 'omnivore') {
 }
 
 const FOOD = {
-  eggs: { name: 'Œufs entiers', per: 1, unit: 'pièces', cal: 72, p: 6.3, g: 0.4, l: 4.8, category: 'protein', tags: ['egg', 'vegetarian'] },
+  eggs: { name: 'Œufs entiers', per: 1, unit: 'pièces', cal: 76, p: 6.9, g: 0.5, l: 5.3, category: 'protein', tags: ['egg', 'vegetarian'] },
   chickenHam: { name: 'Jambon blanc de poulet', per: 100, unit: 'g', cal: 105, p: 20, g: 1.5, l: 2, category: 'protein', tags: ['poultry'] },
   chicken: { name: 'Filet de poulet', per: 100, unit: 'g', cal: 110, p: 22.2, g: 1, l: 2, category: 'protein', tags: ['poultry'] },
   turkey: { name: 'Escalope de dinde', per: 100, unit: 'g', cal: 109, p: 24, g: 0, l: 1, category: 'protein', tags: ['poultry'] },
