@@ -26,7 +26,7 @@ export default function PlanUpdateNotice({ profile, onSaved }) {
           <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-amber-700">Plan mis à jour</p>
           <h3 className="text-base font-extrabold text-slate-900">Ton plan a été réajusté</h3>
           <p className="mt-1 text-sm leading-relaxed text-slate-700">
-            Ton coach a revu les calculs : portions plus réalistes et protéines adaptées à ton corps. Tes réponses, ton historique et tes pesées ne changent pas.
+            {update.reason || 'Ton coach a revu les calculs : portions plus réalistes et protéines adaptées à ton corps.'} Tes réponses, ton historique et tes pesées ne changent pas.
           </p>
           {before && after && (
             <div className="mt-3 grid grid-cols-2 gap-2 text-sm">
