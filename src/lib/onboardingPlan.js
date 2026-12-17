@@ -6,6 +6,8 @@ export const PERSONALIZATION_VERSION = 2;
 // Complément « Hormones, cycle et énergie » : proposé à part aux membres existants.
 export const HORMONE_QUESTIONNAIRE_VERSION = 1;
 export const DEFICIT_NOTICE_VERSION = 1;
+// Moteur de plan : à chaque correctif des calculs, les plans existants sont recalculés à l'ouverture.
+export const PLAN_ENGINE_VERSION = 2;
 export const DEFICIT_DELAY_DAYS = 30;
 export const DEFICIT_DURATION_DAYS = 7;
 
@@ -94,23 +96,37 @@ function targetFromAnswers(a) {
   const age = ageFromBirthDate(a.birthDate);
   const sexOffset = a.sex === 'female' ? -161 : 5;
   const bmr = 10 * weight + 6.25 * height - 5 * age + sexOffset;
-  const activityFactors = { sedentary: 1.22, light: 1.34, active: 1.48, veryActive: 1.62 };
-  const jobAdjustments = { desk: -0.04, mixed: 0, standing: 0.07, physical: 0.15, night: 0.02 };
+  // Activité quotidienne (hors sport) : la question « tu es plutôt… », le métier et les pas mesurent
+  // la même chose. On ne les additionne plus (Brenda montait à ×1,7) : les pas, plus objectifs, pèsent 60 %.
+  const activityPal = { sedentary: 1.25, light: 1.35, active: 1.45, veryActive: 1.55 }[a.activity] || 1.35;
+  const jobPal = { desk: 1.25, mixed: 1.35, standing: 1.45, physical: 1.6, night: 1.35 }[a.jobActivity] || 1.35;
   const steps = Math.max(0, Number(a.steps) || 0);
-  const stepAdjustment = steps >= 14000 ? 0.18 : steps >= 11000 ? 0.13 : steps >= 8000 ? 0.08 : steps >= 5000 ? 0.03 : steps > 0 && steps < 3000 ? -0.03 : 0;
+  const stepPal = steps >= 14000 ? 1.65 : steps >= 11000 ? 1.55 : steps >= 8000 ? 1.45 : steps >= 5000 ? 1.35 : steps >= 3000 ? 1.28 : 1.22;
+  const declaredPal = Math.max(activityPal, jobPal);
+  const dailyPal = steps > 0 ? stepPal * 0.6 + declaredPal * 0.4 : declaredPal;
+  // Sport : en plus, selon le nombre de séances et l'intensité.
   const trainingDays = Math.min(7, Math.max(0, Number(a.trainingDays) || 0));
-  const activityFactor = Math.min(1.95, Math.max(1.15, (activityFactors[a.activity] || 1.34) + (jobAdjustments[a.jobActivity] || 0) + stepAdjustment + trainingDays * 0.025));
+  const perSession = { light: 0.025, moderate: 0.035, intense: 0.045 }[a.trainingIntensity] || 0.035;
+  const activityFactor = Math.min(1.95, Math.max(1.2, dailyPal + trainingDays * perSession));
   const maintenance = bmr * activityFactor;
-  const goalAdjust = a.goal === 'loss' ? -300 : a.goal === 'gain' ? 250 : 0;
+  // Perte : déficit proportionnel (15 %, 20 % si IMC ≥ 30), entre 300 et 750 kcal (NIH/AHA : 500–750 kcal).
+  const bmi = weight / ((height / 100) ** 2);
+  const lossDeficit = Math.min(750, Math.max(300, maintenance * (bmi >= 30 ? 0.2 : 0.15)));
+  const goalAdjust = a.goal === 'loss' ? -Math.round(lossDeficit) : a.goal === 'gain' ? 250 : 0;
   // Hormones et énergie : déficit plafonné ou retiré, besoins en plus, lipides ≥ 25 %.
   const { calories, fat } = applyHormoneTargets({ maintenance, goalAdjust, weight, bmrFloor: bmr * 1.08 }, hormoneAdjustments(a));
-  const protein = Math.round(weight * (a.goal === 'gain' ? 1.9 : 1.8));
+  // Protéines : sur un poids plafonné à IMC 30 (sinon 200 g/j pour 110 kg), et le plateau des études
+  // (~1,6 g/kg, Morton 2018) ; un peu plus en perte de graisse pour protéger le muscle ; minimum 60 g.
+  const proteinWeight = Math.min(weight, 30 * (height / 100) ** 2);
+  const proteinPerKg = a.goal === 'loss' ? 1.8 : a.goal === 'gain' ? 1.8 : 1.6;
+  const protein = Math.max(60, Math.round(proteinWeight * proteinPerKg));
   const carbs = Math.max(80, Math.round((calories - protein * 4 - fat * 9) / 4));
   return { cal: calories, p: protein, g: carbs, l: fat, bmr: Math.round(bmr), activityFactor: round1(activityFactor) };
 }
 
-function foodItem(key, amount, id) {
+function foodItem(key, rawAmount, id) {
   const food = FOOD[key];
+  const amount = Math.min(rawAmount, PORTION_MAX[food.name] ?? Infinity);
   const ratio = amount / food.per;
   return { id, name: food.name, qty: `${round1(amount)} ${food.unit}`, cal: round1(food.cal * ratio), p: round1(food.p * ratio), g: round1(food.g * ratio), l: round1(food.l * ratio), swappable: food.category };
 }
@@ -194,35 +210,96 @@ function sumPlan(plan) {
   return plan.flatMap(row => row.items).reduce((sum, item) => ({ cal: sum.cal + item.cal, p: sum.p + item.p, g: sum.g + item.g, l: sum.l + item.l }), { cal: 0, p: 0, g: 0, l: 0 });
 }
 
+// Portion maximale réaliste par prise (g, ou pièces pour les œufs) : évite 27 g d'huile ou 400 g de skyr d'un coup.
+const PORTION_MAX = {
+  'Huile d’olive': 15, Amandes: 30, Avocat: 150, Houmous: 80,
+  'Skyr nature': 300, 'Cottage cheese': 250, 'Yaourt soja nature': 300, 'Isolat de whey': 40, 'Protéine végétale': 40,
+  'Filet de poulet': 220, 'Escalope de dinde': 220, 'Steak haché 5 %': 220, 'Saumon': 200, 'Cabillaud': 250, 'Thon au naturel égoutté': 160,
+  'Tofu ferme': 250, 'Lentilles cuites': 300, 'Jambon blanc de poulet': 120, 'Œufs entiers': 4,
+  'Flocons d’avoine': 100, 'Pain complet': 150, 'Riz basmati cuit': 350, 'Pâtes cuites': 350, 'Quinoa cuit': 350,
+  'Pommes de terre cuites': 450, 'Patate douce cuite': 450, Banane: 200, 'Fruit de saison': 250, 'Compote sans sucre': 250,
+};
+
 function scaleItem(item, factor) {
   const amount = parseFloat(item.qty);
   const unit = item.qty.replace(/^[\d.,\s]+/, '') || 'g';
   const scaledAmount = Math.max(1, amount * factor);
-  const cappedAmount = unit.trim() === 'g' ? Math.min(500, scaledAmount) : scaledAmount;
+  const portionMax = PORTION_MAX[item.name] ?? (unit.trim() === 'g' ? 500 : Infinity);
+  const cappedAmount = Math.min(portionMax, scaledAmount);
   const appliedFactor = Number.isFinite(amount) && amount > 0 ? cappedAmount / amount : factor;
   return { ...item, qty: Number.isFinite(amount) ? `${round1(cappedAmount)} ${unit}` : item.qty, cal: round1(item.cal * appliedFactor), p: round1(item.p * appliedFactor), g: round1(item.g * appliedFactor), l: round1(item.l * appliedFactor) };
 }
 
-function normalizePlan(plan, target) {
+const atPortionMax = item => {
+  const max = PORTION_MAX[item.name];
+  return max !== undefined && parseFloat(item.qty) >= max - 0.05;
+};
+
+// Ajuste un groupe d'aliments vers une cible ; si certains atteignent leur portion max, le reste est
+// reporté sur les autres aliments du groupe (2 passes).
+function scaleGroup(plan, categories, key, targetValue, minFactor, maxFactor) {
+  let next = plan;
+  for (let pass = 0; pass < 2; pass += 1) {
+    const totals = sumPlan(next);
+    const group = next.flatMap(row => row.items).filter(item => categories.includes(item.swappable));
+    const free = group.filter(item => !atPortionMax(item));
+    const freeNow = free.reduce((sum, item) => sum + item[key], 0);
+    if (!free.length || freeNow <= 0) break;
+    const factor = Math.max(minFactor, Math.min(maxFactor, (targetValue - (totals[key] - freeNow)) / Math.max(1, freeNow)));
+    if (Math.abs(factor - 1) < 0.01) break;
+    const ids = new Set(free.map(item => item.id));
+    next = next.map(row => ({ ...row, items: row.items.map(item => ids.has(item.id) ? scaleItem(item, factor) : item) }));
+  }
+  return next;
+}
+
+// Quand tous les féculents sont à leur portion max et qu'il manque encore des glucides, on ajoute
+// une portion d'un féculent déjà présent dans le plan (donc compatible avec ses exclusions) à la collation.
+function topUpCarbs(plan, target, { lockStructure = false } = {}) {
+  const starches = plan.flatMap(row => row.items).filter(item => item.swappable === 'feculents' && !String(item.id).startsWith('extra-'));
+  if (!starches.length) return plan;
+  const preferred = ['Flocons d’avoine', 'Pain complet'];
+  const source = starches.find(item => preferred.includes(item.name)) || starches[0];
+  const carbPerGram = source.g / Math.max(1, parseFloat(source.qty));
+  const max = PORTION_MAX[source.name] ?? 300;
+  const hostOrder = ['snack', 'morning-snack', 'breakfast', 'lunch', 'dinner'];
+  let next = plan;
+  for (const hostId of hostOrder) {
+    const missing = target.g - sumPlan(next).g;
+    if (missing < 20) break;
+    const host = next.find(row => row.id === hostId);
+    if (!host) continue;
+    // Le même féculent est déjà dans ce repas (et pas au max) : on agrandit sa portion plutôt que d'ajouter une ligne.
+    const sameFood = host.items.find(item => item.name === source.name && !String(item.id).startsWith('extra-') && !atPortionMax(item));
+    if (sameFood && !lockStructure) {
+      const sameMax = PORTION_MAX[sameFood.name] ?? 300;
+      const sameNow = parseFloat(sameFood.qty);
+      const sameWanted = Math.min(sameMax, sameNow + missing / Math.max(0.05, carbPerGram));
+      next = next.map(row => row.id !== hostId ? row : { ...row, items: row.items.map(item => item.id === sameFood.id ? scaleItem(item, sameWanted / Math.max(1, sameNow)) : item) });
+      continue;
+    }
+    const extraId = `extra-${hostId}-carb`;
+    const existing = host.items.find(item => item.id === extraId);
+    // Hard / Fin de cycle gardent les mêmes aliments que Standard (le journal se reporte d'un mode à l'autre).
+    if (lockStructure && !existing) continue;
+    const current = existing ? parseFloat(existing.qty) : 0;
+    if (current >= max - 0.05) continue;
+    const wanted = Math.min(max, current + missing / Math.max(0.05, carbPerGram));
+    const extra = scaleItem({ ...source, id: extraId }, wanted / Math.max(1, parseFloat(source.qty)));
+    next = next.map(row => row.id !== hostId ? row : { ...row, items: existing ? row.items.map(item => item.id === extraId ? extra : item) : [...row.items, extra] });
+  }
+  return next;
+}
+
+function normalizePlan(plan, target, options = {}) {
   let next = deepClone(plan);
-  let totals = sumPlan(next);
-  const proteins = next.flatMap(row => row.items).filter(item => ['protein', 'fromages', 'laitiers'].includes(item.swappable));
-  const proteinNow = proteins.reduce((sum, item) => sum + item.p, 0);
-  const proteinFactor = Math.max(0.65, Math.min(1.5, (target.p - (totals.p - proteinNow)) / Math.max(1, proteinNow)));
-  const proteinIds = new Set(proteins.map(item => item.id));
-  next = next.map(row => ({ ...row, items: row.items.map(item => proteinIds.has(item.id) ? scaleItem(item, proteinFactor) : item) }));
-  totals = sumPlan(next);
-  const carbs = next.flatMap(row => row.items).filter(item => ['feculents', 'fruits'].includes(item.swappable));
-  const carbNow = carbs.reduce((sum, item) => sum + item.g, 0);
-  const carbFactor = Math.max(0.55, Math.min(2, (target.g - (totals.g - carbNow)) / Math.max(1, carbNow)));
-  const carbIds = new Set(carbs.map(item => item.id));
-  next = next.map(row => ({ ...row, items: row.items.map(item => carbIds.has(item.id) ? scaleItem(item, carbFactor) : item) }));
-  totals = sumPlan(next);
-  const fats = next.flatMap(row => row.items).filter(item => ['matieres_grasses', 'oleagineux'].includes(item.swappable));
-  const fatNow = fats.reduce((sum, item) => sum + item.l, 0);
-  const fatFactor = Math.max(0.2, Math.min(2.2, (target.l - (totals.l - fatNow)) / Math.max(1, fatNow)));
-  const fatIds = new Set(fats.map(item => item.id));
-  return next.map(row => ({ ...row, items: row.items.map(item => fatIds.has(item.id) ? scaleItem(item, fatFactor) : item) }));
+  next = scaleGroup(next, ['protein', 'fromages', 'laitiers'], 'p', target.p, 0.5, 1.5);
+  next = scaleGroup(next, ['feculents', 'fruits'], 'g', target.g, 0.55, 2);
+  next = topUpCarbs(next, target, options);
+  // Les féculents ajoutés apportent aussi des protéines : on réajuste la viande, le poisson, les œufs, les laitages.
+  next = scaleGroup(next, ['protein', 'fromages', 'laitiers'], 'p', target.p, 0.5, 1.5);
+  next = scaleGroup(next, ['matieres_grasses', 'oleagineux'], 'l', target.l, 0.2, 2.2);
+  return next;
 }
 
 function meal(id, name, icon, items, note) {
@@ -258,7 +335,7 @@ function buildStandardPlan(answers, target, seedValue) {
     ? orderedChoices(['eggs', 'chickenHam'], ['tofu', 'skyr', 'soyYogurt'], answers, seed, restrictions)[0]
     : orderedChoices(answers.dietaryStyle === 'vegan' ? ['soyYogurt', 'soyProtein'] : ['skyr', 'cottage', 'whey'], ['soyYogurt', 'eggs', 'soyProtein'], answers, seed, restrictions)[0];
   const breakfastCarbPreferences = breakfastType === 'savory'
-    ? carbPreferences
+    ? unique([...['bread', 'oats'].filter(key => carbPreferences.includes(key)), 'bread', 'oats'])
     : unique([...inferredChoices(answers.breakfastHabit, ['oats', 'bread']), 'oats', 'bread']);
   const breakfastCarb = orderedChoices(breakfastCarbPreferences, breakfastType === 'savory' ? ['bread', 'potato', 'oats'] : ['oats', 'bread', 'potato'], answers, seed + 3, restrictions)[0];
   const breakfastItems = [];
@@ -294,7 +371,15 @@ function buildStandardPlan(answers, target, seedValue) {
   ];
   const requestedMeals = Math.min(5, Math.max(3, Number(answers.mealCount) || 4));
   if (requestedMeals === 3) {
-    plan[2].items.forEach((item, index) => plan[index % 2 === 0 ? 0 : 3].items.push({ ...item, id: `merged-${item.id}` }));
+    plan[2].items.forEach((item, index) => {
+      const hostMeal = plan[index % 2 === 0 ? 0 : 3];
+      const same = hostMeal.items.findIndex(existing => existing.name === item.name);
+      // Même aliment déjà dans le repas (ex. deux skyrs) : une seule portion, plafonnée.
+      if (same >= 0) {
+        const existing = hostMeal.items[same];
+        hostMeal.items[same] = scaleItem(existing, (parseFloat(existing.qty) + parseFloat(item.qty)) / Math.max(1, parseFloat(existing.qty)));
+      } else hostMeal.items.push({ ...item, id: `merged-${item.id}` });
+    });
     plan = plan.filter(row => row.id !== 'snack');
   } else if (requestedMeals === 5) {
     const morningItems = [plan[0].items.pop()].filter(Boolean).map(item => ({ ...item, id: `morning-${item.id}` }));
@@ -327,7 +412,15 @@ function actualTarget(formulaTarget, plan) {
   return { ...formulaTarget, cal: Math.round(totals.cal), p: Math.round(totals.p), g: Math.round(totals.g), l: Math.round(totals.l) };
 }
 
+const bmiOf = answers => {
+  const weight = Number(answers?.weight); const height = Number(answers?.height);
+  return weight > 0 && height > 0 ? weight / ((height / 100) ** 2) : null;
+};
+
 function deficitProtocolFor(answers, startedAt) {
+  const bmi = bmiOf(answers);
+  // Pas de déficit pour une personne déjà mince (IMC < 20) : risque de manque d'énergie (RED-S).
+  if (bmi !== null && bmi < 20) return { status: 'not_applicable', reason: 'low-bmi' };
   return {
     status: answers.goal === 'gain' ? 'not_applicable' : 'locked',
     availableAt: new Date(new Date(startedAt).getTime() + DEFICIT_DELAY_DAYS * 86400000).toISOString(),
@@ -344,19 +437,30 @@ export function generateNutritionProfile(answers, userId, options = {}) {
   if (answers.healthDataConsent !== true) throw new Error('Ton consentement est nécessaire pour créer et enregistrer le plan.');
   const startedAt = options.startedAt || new Date().toISOString();
   const formulaTarget = targetFromAnswers(answers);
-  const standardPlan = buildStandardPlan(answers, formulaTarget, userId);
+  let standardPlan = buildStandardPlan(answers, formulaTarget, userId);
+  // Si le mode Hard a besoin d'une portion de féculent en plus, Standard reçoit la même ligne (plus petite)
+  // pour que les deux modes gardent les mêmes aliments.
+  if (shouldCreateHardMode(answers)) {
+    const freeHard = normalizePlan(scalePlanForTraining(standardPlan, answers), trainingTarget(formulaTarget, answers));
+    const missingExtras = freeHard.flatMap(row => row.items.filter(item => String(item.id).startsWith('extra-')).map(item => ({ row: row.id, item })))
+      .filter(({ row, item }) => !standardPlan.find(r => r.id === row)?.items.some(i => i.id === item.id || i.name === item.name));
+    if (missingExtras.length) {
+      const seeded = standardPlan.map(row => ({ ...row, items: [...row.items, ...missingExtras.filter(extra => extra.row === row.id).map(extra => scaleItem(extra.item, 0.3))] }));
+      standardPlan = normalizePlan(seeded, formulaTarget, { lockStructure: true });
+    }
+  }
   const standardTarget = actualTarget(formulaTarget, standardPlan);
   const modes = { standard: { id: 'standard', label: 'Standard', emoji: '💼', desc: 'Journée habituelle personnalisée', target: standardTarget, plan: standardPlan } };
   const hormones = hormoneAdjustments(answers);
   // Mode « Fin de cycle » : +~120 kcal (glucides surtout) la semaine avant les règles.
   if (hormones.cycleMode) {
     const cycleFormula = { ...formulaTarget, cal: formulaTarget.cal + 120, g: formulaTarget.g + 22, l: formulaTarget.l + 4 };
-    const cyclePlan = normalizePlan(standardPlan, cycleFormula);
+    const cyclePlan = normalizePlan(standardPlan, cycleFormula, { lockStructure: true });
     modes.cycle = { id: 'cycle', label: 'Fin de cycle', emoji: '🌙', desc: 'Les 5 à 7 jours avant tes règles', target: actualTarget(cycleFormula, cyclePlan), plan: cyclePlan };
   }
   if (shouldCreateHardMode(answers)) {
     const hardFormula = trainingTarget(formulaTarget, answers);
-    const hardPlan = normalizePlan(scalePlanForTraining(standardPlan, answers), hardFormula);
+    const hardPlan = normalizePlan(scalePlanForTraining(standardPlan, answers), hardFormula, { lockStructure: true });
     modes.hard = { id: 'hard', label: 'Hard', emoji: '🔥', desc: `Entraînement ${TRAINING_LABELS[answers.trainingIntensity] || 'modéré'} · ${TRAINING_TIME_LABELS[answers.trainingTime] || 'horaire variable'}`, target: actualTarget(hardFormula, hardPlan), plan: hardPlan };
   }
   return {
@@ -372,7 +476,7 @@ export function generateNutritionProfile(answers, userId, options = {}) {
     },
     onboarding_status: 'completed',
     calibration_json: {
-      version: 4, experienceVersion: 2, personalizationVersion: PERSONALIZATION_VERSION,
+      version: 4, experienceVersion: 2, personalizationVersion: PERSONALIZATION_VERSION, planEngineVersion: PLAN_ENGINE_VERSION,
       defaultMode: 'standard', phase: 'initial', startedAt, durationWeeks: 3,
       weighInDays: ['lundi', 'mercredi', 'samedi'],
       explanation: 'Trois mesures espacées révèlent la tendance réelle malgré l’eau, le sel, le transit et l’entraînement. Une valeur isolée ne déclenche jamais de correction.',
@@ -504,4 +608,68 @@ export function upgradeNutritionProfileExperience(profile) {
     return [key, { ...mode, ...experience, plan: (mode?.plan || []).map(row => ({ ...row, color: row.color || 'from-violet-50 to-indigo-50', border: row.border || 'border-violet-200', items: (row.items || []).map(item => ({ ...item, swappable: item.swappable || 'protein' })) })) }];
   }));
   return { ...profile, calibration_json: { ...(profile.calibration_json || {}), version: Math.max(3, Number(profile.calibration_json?.version || 0)), experienceVersion: Math.max(1, Number(profile.calibration_json?.experienceVersion || 0)), defaultMode: profile.calibration_json?.defaultMode || 'standard' }, plan_modes_json: planModes };
+}
+
+// Recalcul automatique (à l'ouverture de l'appli) des plans créés avec un ancien moteur.
+// On garde : réponses, date de départ, phase, pesées, protocole déficit en cours, historique.
+export function needsPlanEngineUpdate(profile) {
+  return Boolean(
+    profile?.profile_id?.startsWith('member-')
+    && profile.onboarding_status === 'completed'
+    && profile.questionnaire_json
+    && !needsPersonalizationUpgrade(profile)
+    && Number(profile.calibration_json?.planEngineVersion || 0) < PLAN_ENGINE_VERSION
+  );
+}
+
+export function recalculatePlanEngine(profile, now = new Date()) {
+  if (!needsPlanEngineUpdate(profile)) return profile;
+  const answers = {
+    ...profile.questionnaire_json,
+    firstName: profile.questionnaire_json.firstName || profile.display_name || 'Membre',
+    processAcknowledged: true,
+    healthDataConsent: true,
+  };
+  let regenerated;
+  try {
+    regenerated = generateNutritionProfile(answers, profile.user_id, { startedAt: profile.calibration_json?.startedAt || profile.updated_at || now.toISOString() });
+  } catch {
+    return profile; // réponses incomplètes : on ne touche à rien
+  }
+  const oldCalibration = profile.calibration_json || {};
+  const modes = { ...regenerated.plan_modes_json };
+  const lowBmi = (bmiOf(answers) ?? 99) < 20;
+  let deficitProtocol = oldCalibration.deficitProtocol || regenerated.calibration_json.deficitProtocol;
+  let defaultMode = oldCalibration.defaultMode;
+  if (lowBmi && deficitProtocol?.status !== 'not_applicable') {
+    // IMC < 20 : on arrête le déficit, même en cours.
+    deficitProtocol = { ...(deficitProtocol || {}), status: 'not_applicable', reason: 'low-bmi', stoppedAt: deficitProtocol?.status === 'active' ? now.toISOString() : undefined };
+    defaultMode = 'standard';
+  } else if (deficitProtocol?.status === 'active' && profile.plan_modes_json?.deficit) {
+    // Un déficit de 7 jours en cours reste tel quel jusqu'à sa fin.
+    modes.deficit = profile.plan_modes_json.deficit;
+  }
+  const oldTarget = profile.plan_modes_json?.standard?.target || oldCalibration.target || null;
+  return {
+    ...profile,
+    plan_modes_json: modes,
+    calibration_json: {
+      ...oldCalibration,
+      target: regenerated.calibration_json.target,
+      formulaTarget: regenerated.calibration_json.formulaTarget,
+      planReasons: regenerated.calibration_json.planReasons,
+      deficitProtocol,
+      defaultMode: defaultMode === 'deficit' && !modes.deficit ? 'standard' : (defaultMode || 'standard'),
+      planEngineVersion: PLAN_ENGINE_VERSION,
+      planRevision: Number(oldCalibration.planRevision || 0) + 1,
+      previousPlanPreservedInHistory: true,
+      planEngineUpdate: {
+        at: now.toISOString(),
+        version: PLAN_ENGINE_VERSION,
+        before: oldTarget ? { cal: oldTarget.cal, p: oldTarget.p, g: oldTarget.g, l: oldTarget.l } : null,
+        after: { cal: modes.standard.target.cal, p: modes.standard.target.p, g: modes.standard.target.g, l: modes.standard.target.l },
+        seen: false,
+      },
+    },
+  };
 }

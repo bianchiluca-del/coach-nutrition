@@ -1,7 +1,7 @@
 import { supabase } from './supabaseClient';
 import { localDateKey } from './date';
 import { normalizeCalibration } from './prospectJourney';
-import { normalizeTimedProtocols, upgradeNutritionProfileExperience } from './onboardingPlan';
+import { normalizeTimedProtocols, recalculatePlanEngine, upgradeNutritionProfileExperience } from './onboardingPlan';
 
 export async function profileForSession(session) {
   if (!session?.user?.id) return null;
@@ -26,7 +26,7 @@ export async function nutritionProfileForSession(session) {
   const normalizedProfile = Number(data.calibration_json?.version || 0) >= 2
     ? data
     : { ...data, calibration_json: normalizeCalibration(data.calibration_json, data.updated_at) };
-  const upgradedProfile = normalizeTimedProtocols(upgradeNutritionProfileExperience(normalizedProfile));
+  const upgradedProfile = recalculatePlanEngine(normalizeTimedProtocols(upgradeNutritionProfileExperience(normalizedProfile)));
   const profileChanged = JSON.stringify({
     questionnaire: data.questionnaire_json,
     modes: data.plan_modes_json,

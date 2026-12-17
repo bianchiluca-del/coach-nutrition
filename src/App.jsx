@@ -33,6 +33,9 @@ import WeekPlanner, { plannedForDay } from './components/WeekPlanner.jsx';
 import { PlanReasons } from './components/PlanReasons.jsx';
 import CycleCard from './components/CycleCard.jsx';
 import HormoneComplement, { HormoneComplementCard } from './components/HormoneComplement.jsx';
+import GoalReview, { GoalReviewCard } from './components/GoalReview.jsx';
+import PlanFeedback, { PlanFeedbackCard } from './components/PlanFeedback.jsx';
+import PlanUpdateNotice from './components/PlanUpdateNotice.jsx';
 import { needsHormoneComplement } from './lib/onboardingPlan';
 import { saveCycleStart as saveCycleStartCloud } from './lib/cloudSync';
 import { cycleInfo, cycleLengthOf, readCycleStart, suggestsCycleMode, tracksCycle } from './lib/cycle.js';
@@ -3283,6 +3286,8 @@ export default function App({ session, accountProfileId, nutritionProfile, acces
   const [batchTourOpen, setBatchTourOpen] = useState(false);
   // Complément « hormones, cycle et énergie » (membres existants, ou pour modifier ses réponses).
   const [complementOpen, setComplementOpen] = useState(false);
+  const [goalReviewOpen, setGoalReviewOpen] = useState(false);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
   const ownProfile = !previewMode && nutritionProfile?.profile_id === accountProfileId;
   const showComplementCard = ownProfile && Boolean(onProfileUpdate) && needsHormoneComplement(nutritionProfile);
   const cycleQuestionnaire = ownProfile && tracksCycle(nutritionProfile?.questionnaire_json) ? nutritionProfile.questionnaire_json : null;
@@ -5475,7 +5480,7 @@ export default function App({ session, accountProfileId, nutritionProfile, acces
       {/* Additional sections : même largeur que le Journal (lisible sur grand écran) */}
       <div className="mx-auto max-w-3xl">
       {activeSection === 'plan' && (
-        <div className="pt-2"><PlanAlimView currentProfile={currentProfile} currentModeId={currentMode} preferences={recipePreferences} onUseRecipe={applyRecipeToMeal} questionnaire={questionnaire} livePlan={plan} liveStatus={status} liveRealQty={realQty} consumed={consumed} target={target} remaining={remaining} onMealState={setMealState} weekStorageKey={`week-plan-${session?.user?.id || 'local'}-${currentProfile}`} onOpenWeek={() => { setActiveSection('semaine'); window.scrollTo({ top: 0 }); }} planReasons={currentProfile === accountProfileId ? nutritionProfile?.calibration_json?.planReasons : null} complementCard={showComplementCard && currentProfile === accountProfileId ? <HormoneComplementCard sex={nutritionProfile?.questionnaire_json?.sex} onOpen={() => setComplementOpen(true)} /> : null} onEditReasons={ownProfile && onProfileUpdate && currentProfile === accountProfileId ? () => setComplementOpen(true) : null} /></div>
+        <div className="pt-2"><PlanAlimView currentProfile={currentProfile} currentModeId={currentMode} preferences={recipePreferences} onUseRecipe={applyRecipeToMeal} questionnaire={questionnaire} livePlan={plan} liveStatus={status} liveRealQty={realQty} consumed={consumed} target={target} remaining={remaining} onMealState={setMealState} weekStorageKey={`week-plan-${session?.user?.id || 'local'}-${currentProfile}`} onOpenWeek={() => { setActiveSection('semaine'); window.scrollTo({ top: 0 }); }} planReasons={currentProfile === accountProfileId ? nutritionProfile?.calibration_json?.planReasons : null} complementCard={currentProfile === accountProfileId && (showComplementCard || (ownProfile && onProfileUpdate && nutritionProfile?.questionnaire_json)) ? <div className="space-y-2">{showComplementCard && <HormoneComplementCard sex={nutritionProfile?.questionnaire_json?.sex} onOpen={() => setComplementOpen(true)} />}{ownProfile && onProfileUpdate && <PlanUpdateNotice profile={nutritionProfile} onSaved={saved => onProfileUpdate?.(saved)} />}{ownProfile && onProfileUpdate && nutritionProfile?.questionnaire_json && <PlanFeedbackCard profile={nutritionProfile} onOpen={() => setFeedbackOpen(true)} />}{ownProfile && onProfileUpdate && nutritionProfile?.questionnaire_json && <GoalReviewCard profile={nutritionProfile} onOpen={() => setGoalReviewOpen(true)} />}</div> : null} onEditReasons={ownProfile && onProfileUpdate && currentProfile === accountProfileId ? () => setComplementOpen(true) : null} /></div>
       )}
       {activeSection === 'semaine' && (
         <div className="pt-2"><WeekView currentProfile={currentProfile} currentModeId={currentMode} preferences={recipePreferences} weekStorageKey={`week-plan-${session?.user?.id || 'local'}-${currentProfile}`} onHelp={() => setBatchTourOpen(true)} defaultModeForDay={cycleQuestionnaire && nutritionProfile?.plan_modes_json?.cycle && currentProfile === accountProfileId ? day => (suggestsCycleMode(cycleInfo({ lastStart: readCycleStart(session?.user?.id, cycleQuestionnaire), length: cycleLengthOf(cycleQuestionnaire), today: day })) ? 'cycle' : null) : null} /></div>
@@ -5555,6 +5560,12 @@ export default function App({ session, accountProfileId, nutritionProfile, acces
         todayKey={journalDayKey}
         blocked={Boolean(tourOpen || journeyOpen || scannerTarget || pendingAiHealthRequest || (weighInReminder && !reminderAcknowledged))}
       />
+      {feedbackOpen && nutritionProfile && (
+        <PlanFeedback profile={nutritionProfile} onClose={() => setFeedbackOpen(false)} onSaved={saved => onProfileUpdate?.(saved)} />
+      )}
+      {goalReviewOpen && nutritionProfile && (
+        <GoalReview profile={nutritionProfile} onClose={() => setGoalReviewOpen(false)} onSaved={saved => { setGoalReviewOpen(false); onProfileUpdate?.(saved); }} />
+      )}
       {complementOpen && nutritionProfile && (
         <HormoneComplement profile={nutritionProfile} onClose={() => setComplementOpen(false)} onSaved={saved => { setComplementOpen(false); onProfileUpdate?.(saved); }} />
       )}
