@@ -89,3 +89,16 @@ test('IMC < 20 : pas de déficit, et un déficit en cours est arrêté au recalc
   assert.equal(next.plan_modes_json.deficit, undefined);
   assert.equal(next.calibration_json.defaultMode, 'standard');
 });
+
+test('ajustement coach : ±200 kcal max, plancher respecté, recalcul forcé', () => {
+  const base = make({ goal: 'maintenance' });
+  const plus = make({ goal: 'maintenance', coachAdjustKcal: 150 });
+  const huge = make({ goal: 'maintenance', coachAdjustKcal: 900 });
+  assert.equal(plus.calibration_json.formulaTarget.cal - base.calibration_json.formulaTarget.cal, 150);
+  assert.equal(huge.calibration_json.formulaTarget.cal - base.calibration_json.formulaTarget.cal, 200);
+  const floor = make({ goal: 'loss', coachAdjustKcal: -200, weight: '50', height: '160' });
+  assert.ok(floor.calibration_json.formulaTarget.cal >= floor.calibration_json.formulaTarget.bmr * 1.08 - 13);
+  // Le coach force le recalcul en remettant planEngineVersion à 1.
+  const forced = { ...plus, questionnaire_json: { ...plus.questionnaire_json, coachAdjustKcal: 150 }, calibration_json: { ...plus.calibration_json, planEngineVersion: 1 } };
+  assert.equal(needsPlanEngineUpdate(forced), true);
+});

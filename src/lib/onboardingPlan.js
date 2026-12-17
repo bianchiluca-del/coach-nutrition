@@ -114,7 +114,12 @@ function targetFromAnswers(a) {
   const lossDeficit = Math.min(750, Math.max(300, maintenance * (bmi >= 30 ? 0.2 : 0.15)));
   const goalAdjust = a.goal === 'loss' ? -Math.round(lossDeficit) : a.goal === 'gain' ? 250 : 0;
   // Hormones et énergie : déficit plafonné ou retiré, besoins en plus, lipides ≥ 25 %.
-  const { calories, fat } = applyHormoneTargets({ maintenance, goalAdjust, weight, bmrFloor: bmr * 1.08 }, hormoneAdjustments(a));
+  const hormoneTarget = applyHormoneTargets({ maintenance, goalAdjust, weight, bmrFloor: bmr * 1.08 }, hormoneAdjustments(a));
+  // Ajustement décidé par le coach après le questionnaire « Ton plan te convient ? » (±200 kcal max),
+  // jamais sous le plancher de sécurité.
+  const coachAdjust = Math.max(-200, Math.min(200, Math.round(Number(a.coachAdjustKcal) || 0)));
+  const calories = Math.round(Math.max(bmr * 1.08, hormoneTarget.calories + coachAdjust) / 25) * 25;
+  const { fat } = hormoneTarget;
   // Protéines : sur un poids plafonné à IMC 30 (sinon 200 g/j pour 110 kg), et le plateau des études
   // (~1,6 g/kg, Morton 2018) ; un peu plus en perte de graisse pour protéger le muscle ; minimum 60 g.
   const proteinWeight = Math.min(weight, 30 * (height / 100) ** 2);
@@ -669,6 +674,7 @@ export function recalculatePlanEngine(profile, now = new Date()) {
         before: oldTarget ? { cal: oldTarget.cal, p: oldTarget.p, g: oldTarget.g, l: oldTarget.l } : null,
         after: { cal: modes.standard.target.cal, p: modes.standard.target.p, g: modes.standard.target.g, l: modes.standard.target.l },
         seen: false,
+        reason: profile.questionnaire_json?.coachAdjustReason && Number(oldCalibration.planEngineVersion || 0) >= 1 ? `Ton coach a ajusté ton plan suite à ton avis : ${profile.questionnaire_json.coachAdjustReason}.` : undefined,
       },
     },
   };
