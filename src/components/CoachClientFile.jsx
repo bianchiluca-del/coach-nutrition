@@ -12,6 +12,7 @@ import { buildAdherenceHistory, dayAdherence, targetForPlan } from '../lib/adher
 import { lowIntakePattern } from '../lib/wellbeing.js';
 import { buildCoachDayView } from '../lib/coachDayView.js';
 import { goalLabel, goalReviewState } from '../lib/goalReview.js';
+import { summarizeFeedback } from '../lib/planFeedback.js';
 
 const formatDate = value => {
   if (!value) return '—';
@@ -243,6 +244,19 @@ export default function CoachClientFile({ client, onBack }) {
         {todayDaily
           ? <div><p className="mb-2 px-1 text-xs font-black uppercase tracking-widest text-slate-400">Aujourd’hui · carte du jour</p><CoachDayCard row={todayDaily} target={targetForMode(todayDaily.mode_id)} /><p className="mt-2 px-1 text-xs text-slate-400">Dernière synchronisation : {formatDateTime(todayDaily.updated_at)}</p></div>
           : <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"><p className="text-xs font-black uppercase tracking-widest text-slate-400">Aujourd’hui · {currentMode}</p><h2 className="mt-1 font-black text-slate-900">Rien de coché aujourd’hui</h2><p className="mt-1 text-sm text-slate-500">Le client n’a pas encore ouvert ou coché son Journal aujourd’hui.</p><p className="mt-2 text-xs text-slate-400">Dernière synchronisation : {formatDateTime(latestDaily?.updated_at)}</p></section>}
+        {(() => {
+          const history = questionnaire.planFeedback || [];
+          const fb = summarizeFeedback(history[history.length - 1]);
+          if (!fb) return <section className="rounded-2xl border border-dashed border-slate-300 bg-white p-4 text-sm text-slate-500"><p className="font-black text-slate-700">Avis sur le plan</p><p className="mt-1">Pas encore de réponse au questionnaire « Ton plan te convient ? ».</p></section>;
+          return (
+            <section className={`rounded-2xl border p-4 shadow-sm ${fb.flags.length ? 'border-sky-300 bg-sky-50' : 'border-slate-200 bg-white'}`}>
+              <div className="flex items-center justify-between gap-2"><h2 className="font-black text-slate-900">Avis sur le plan</h2><span className="text-xs text-slate-500">{formatDate(fb.at)}{history.length > 1 ? ` · ${history.length} réponses` : ''}</span></div>
+              {fb.flags.length > 0 && <div className="mt-2 flex flex-wrap gap-1.5">{fb.flags.map(flag => <span key={flag} className="rounded-full bg-sky-600 px-2.5 py-1 text-[11px] font-bold text-white">{flag}</span>)}</div>}
+              <div className="mt-3 grid grid-cols-2 gap-2 text-sm">{fb.lines.map(([k, v]) => <div key={k} className="rounded-xl bg-white/80 p-3"><p className="text-[10px] font-bold uppercase text-slate-400">{k}</p><p className="mt-0.5 font-bold text-slate-800">{v}</p></div>)}</div>
+              {fb.question && <blockquote className="mt-3 whitespace-pre-wrap rounded-xl border-l-4 border-sky-500 bg-white p-3 text-sm text-slate-800">{fb.question}</blockquote>}
+            </section>
+          );
+        })()}
         <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"><h2 className="font-black text-slate-900">Point de départ</h2><div className="mt-3 grid grid-cols-2 gap-2 text-sm">{[
           ['Objectif', goalLabel(questionnaire.goal)], ['Point objectif', (() => { const st = goalReviewState(file?.profile); return st.due ? 'À faire' : st.lastReviewAt ? `Fait le ${formatDate(st.lastReviewAt)}` : `Prévu le ${formatDate(st.nextReviewAt)}`; })()], ['Poids', questionnaire.weight ? `${questionnaire.weight} kg` : '—'],
           ['Taille', questionnaire.height ? `${questionnaire.height} cm` : '—'], ['Entraînements', questionnaire.trainingDays ? `${questionnaire.trainingDays}/semaine` : '—'],
