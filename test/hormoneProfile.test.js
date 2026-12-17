@@ -73,7 +73,8 @@ test('règles abondantes : une protéine riche en fer passe en premier, parmi ce
 test('plusieurs signes de manque d’énergie : pas de déficit, chez l’homme aussi', () => {
   const ok = make({ sex: 'male', weight: '78', height: '180' });
   const tired = make({ sex: 'male', weight: '78', height: '180', energySigns: ['fatigue', 'libido'] });
-  assert.equal(kcal(tired) - kcal(ok), 450); // –300 retiré + 150
+  const diff = kcal(tired) - kcal(ok); // déficit (15 %, 300–750 kcal) retiré + 150
+  assert.ok(diff - 150 >= 300 && diff - 150 <= 750, `écart ${diff}`);
   assert.ok(reasons(tired).includes('energy'));
 });
 

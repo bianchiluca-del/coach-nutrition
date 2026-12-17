@@ -78,3 +78,14 @@ test('profils non concernés : pas de recalcul', () => {
   assert.equal(needsPlanEngineUpdate({ ...fresh, onboarding_status: 'completed' }), false); // déjà à jour
   assert.equal(needsPlanEngineUpdate({ ...fresh, profile_id: 'luca', calibration_json: {} }), false);
 });
+
+test('IMC < 20 : pas de déficit, et un déficit en cours est arrêté au recalcul', () => {
+  const thin = make({ weight: '46', height: '157', goal: 'maintenance' });
+  assert.equal(thin.calibration_json.deficitProtocol.status, 'not_applicable');
+  const old = { ...thin, onboarding_status: 'completed', calibration_json: { ...thin.calibration_json, planEngineVersion: undefined, defaultMode: 'deficit', deficitProtocol: { status: 'active', endsAt: '2027-01-01T00:00:00Z' } },
+    plan_modes_json: { ...thin.plan_modes_json, deficit: { id: 'deficit', plan: [], target: { cal: 1429 } } } };
+  const next = recalculatePlanEngine(old, new Date('2026-12-17T12:00:00Z'));
+  assert.equal(next.calibration_json.deficitProtocol.status, 'not_applicable');
+  assert.equal(next.plan_modes_json.deficit, undefined);
+  assert.equal(next.calibration_json.defaultMode, 'standard');
+});
