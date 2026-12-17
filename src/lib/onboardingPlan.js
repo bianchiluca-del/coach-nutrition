@@ -6,6 +6,8 @@ export const PERSONALIZATION_VERSION = 2;
 // Complément « Hormones, cycle et énergie » : proposé à part aux membres existants.
 export const HORMONE_QUESTIONNAIRE_VERSION = 1;
 export const DEFICIT_NOTICE_VERSION = 1;
+// Moteur de plan : à chaque correctif des calculs, les plans existants sont recalculés à l'ouverture.
+export const PLAN_ENGINE_VERSION = 2;
 export const DEFICIT_DELAY_DAYS = 30;
 export const DEFICIT_DURATION_DAYS = 7;
 
@@ -437,7 +439,7 @@ export function generateNutritionProfile(answers, userId, options = {}) {
     },
     onboarding_status: 'completed',
     calibration_json: {
-      version: 4, experienceVersion: 2, personalizationVersion: PERSONALIZATION_VERSION,
+      version: 4, experienceVersion: 2, personalizationVersion: PERSONALIZATION_VERSION, planEngineVersion: PLAN_ENGINE_VERSION,
       defaultMode: 'standard', phase: 'initial', startedAt, durationWeeks: 3,
       weighInDays: ['lundi', 'mercredi', 'samedi'],
       explanation: 'Trois mesures espacées révèlent la tendance réelle malgré l’eau, le sel, le transit et l’entraînement. Une valeur isolée ne déclenche jamais de correction.',
@@ -569,4 +571,58 @@ export function upgradeNutritionProfileExperience(profile) {
     return [key, { ...mode, ...experience, plan: (mode?.plan || []).map(row => ({ ...row, color: row.color || 'from-violet-50 to-indigo-50', border: row.border || 'border-violet-200', items: (row.items || []).map(item => ({ ...item, swappable: item.swappable || 'protein' })) })) }];
   }));
   return { ...profile, calibration_json: { ...(profile.calibration_json || {}), version: Math.max(3, Number(profile.calibration_json?.version || 0)), experienceVersion: Math.max(1, Number(profile.calibration_json?.experienceVersion || 0)), defaultMode: profile.calibration_json?.defaultMode || 'standard' }, plan_modes_json: planModes };
+}
+
+// Recalcul automatique (à l'ouverture de l'appli) des plans créés avec un ancien moteur.
+// On garde : réponses, date de départ, phase, pesées, protocole déficit en cours, historique.
+export function needsPlanEngineUpdate(profile) {
+  return Boolean(
+    profile?.profile_id?.startsWith('member-')
+    && profile.onboarding_status === 'completed'
+    && profile.questionnaire_json
+    && !needsPersonalizationUpgrade(profile)
+    && Number(profile.calibration_json?.planEngineVersion || 0) < PLAN_ENGINE_VERSION
+  );
+}
+
+export function recalculatePlanEngine(profile, now = new Date()) {
+  if (!needsPlanEngineUpdate(profile)) return profile;
+  const answers = {
+    ...profile.questionnaire_json,
+    firstName: profile.questionnaire_json.firstName || profile.display_name || 'Membre',
+    processAcknowledged: true,
+    healthDataConsent: true,
+  };
+  let regenerated;
+  try {
+    regenerated = generateNutritionProfile(answers, profile.user_id, { startedAt: profile.calibration_json?.startedAt || profile.updated_at || now.toISOString() });
+  } catch {
+    return profile; // réponses incomplètes : on ne touche à rien
+  }
+  const oldCalibration = profile.calibration_json || {};
+  const modes = { ...regenerated.plan_modes_json };
+  // Un déficit de 7 jours en cours reste tel quel jusqu'à sa fin.
+  if (oldCalibration.deficitProtocol?.status === 'active' && profile.plan_modes_json?.deficit) modes.deficit = profile.plan_modes_json.deficit;
+  const oldTarget = profile.plan_modes_json?.standard?.target || oldCalibration.target || null;
+  return {
+    ...profile,
+    plan_modes_json: modes,
+    calibration_json: {
+      ...oldCalibration,
+      target: regenerated.calibration_json.target,
+      formulaTarget: regenerated.calibration_json.formulaTarget,
+      planReasons: regenerated.calibration_json.planReasons,
+      deficitProtocol: oldCalibration.deficitProtocol || regenerated.calibration_json.deficitProtocol,
+      planEngineVersion: PLAN_ENGINE_VERSION,
+      planRevision: Number(oldCalibration.planRevision || 0) + 1,
+      previousPlanPreservedInHistory: true,
+      planEngineUpdate: {
+        at: now.toISOString(),
+        version: PLAN_ENGINE_VERSION,
+        before: oldTarget ? { cal: oldTarget.cal, p: oldTarget.p, g: oldTarget.g, l: oldTarget.l } : null,
+        after: { cal: modes.standard.target.cal, p: modes.standard.target.p, g: modes.standard.target.g, l: modes.standard.target.l },
+        seen: false,
+      },
+    },
+  };
 }

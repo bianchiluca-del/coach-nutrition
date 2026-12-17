@@ -53,3 +53,28 @@ test('passer de perte de graisse à maintien recalcule les calories', () => {
 test('objectif inconnu refusé', () => {
   assert.throws(() => applyGoalReview(make(), 'n_importe'));
 });
+
+import { needsPlanEngineUpdate, recalculatePlanEngine, PLAN_ENGINE_VERSION } from '../src/lib/onboardingPlan.js';
+
+test('ancien plan : recalculé une seule fois à l’ouverture, protéines corrigées', () => {
+  const fresh = make({ weight: '110', height: '170' });
+  // Simule un plan de l'ancien moteur : version absente, 196 g de protéines.
+  const old = { ...fresh, onboarding_status: 'completed', calibration_json: { ...fresh.calibration_json, planEngineVersion: undefined, deficitProtocol: { status: 'active', endsAt: '2027-01-01T00:00:00Z' } },
+    plan_modes_json: { ...fresh.plan_modes_json, standard: { ...fresh.plan_modes_json.standard, target: { cal: 2221, p: 196, g: 196, l: 74 } }, deficit: { id: 'deficit', plan: [], target: { cal: 1900 } } } };
+  assert.equal(needsPlanEngineUpdate(old), true);
+  const next = recalculatePlanEngine(old, new Date('2026-12-17T12:00:00Z'));
+  assert.equal(next.calibration_json.planEngineVersion, PLAN_ENGINE_VERSION);
+  assert.equal(next.calibration_json.planEngineUpdate.before.p, 196);
+  assert.ok(next.calibration_json.planEngineUpdate.after.p < 175);
+  assert.equal(next.calibration_json.startedAt, old.calibration_json.startedAt);
+  assert.equal(next.calibration_json.deficitProtocol.status, 'active');
+  assert.ok(next.plan_modes_json.deficit, 'le déficit en cours est gardé');
+  assert.equal(needsPlanEngineUpdate(next), false);
+  assert.equal(recalculatePlanEngine(next), next);
+});
+
+test('profils non concernés : pas de recalcul', () => {
+  const fresh = make();
+  assert.equal(needsPlanEngineUpdate({ ...fresh, onboarding_status: 'completed' }), false); // déjà à jour
+  assert.equal(needsPlanEngineUpdate({ ...fresh, profile_id: 'luca', calibration_json: {} }), false);
+});
