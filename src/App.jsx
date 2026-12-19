@@ -1,6 +1,7 @@
 import React, { Fragment, useState, useEffect, useRef, useMemo } from 'react';
 import { BrowserMultiFormatReader } from '@zxing/browser';
 import { DecodeHintType, BarcodeFormat } from '@zxing/library';
+import { stopScannerControls } from './lib/scannerControls.js';
 
 // Lecteur de codes-barres 1D produits (EAN-13, EAN-8, UPC) — pas du QR.
 const buildBarcodeReader = () => {
@@ -2475,7 +2476,8 @@ const RealtimeScanner = ({ mealId, mealName, initialStream, onAdd, onClose }) =>
 
   const stop = () => {
     if (rafRef.current) cancelAnimationFrame(rafRef.current);
-    if (controlsRef.current) { try { controlsRef.current.stop(); } catch(e){} controlsRef.current = null; }
+    void stopScannerControls(controlsRef.current);
+    controlsRef.current = null;
     if (streamRef.current) streamRef.current.getTracks().forEach(t => t.stop());
     streamRef.current = null;
   };
@@ -2510,7 +2512,10 @@ const RealtimeScanner = ({ mealId, mealName, initialStream, onAdd, onClose }) =>
         stop();
         fetchProduct(text);
       })
-      .then(controls => { if (cancelled) controls.stop(); else controlsRef.current = controls; })
+      .then(controls => {
+        if (cancelled) return stopScannerControls(controls);
+        controlsRef.current = controls;
+      })
       .catch(e => {
         setErrMsg('Lecture video impossible : ' + (e && e.message ? e.message : e));
         setPhase('error');
@@ -2518,7 +2523,8 @@ const RealtimeScanner = ({ mealId, mealName, initialStream, onAdd, onClose }) =>
 
     return () => {
       cancelled = true;
-      if (controlsRef.current) { try { controlsRef.current.stop(); } catch(e){} controlsRef.current = null; }
+      void stopScannerControls(controlsRef.current);
+      controlsRef.current = null;
     };
   }, [phase]);
 
