@@ -18,7 +18,6 @@ jobs:
       issues: write
     outputs:
       has_issue: ${{ steps.scan.outputs.has_issue }}
-      incident_b64: ${{ steps.scan.outputs.incident_b64 }}
       issue_number: ${{ steps.scan.outputs.issue_number }}
       sentry_short_id: ${{ steps.scan.outputs.sentry_short_id }}
     steps:
@@ -85,16 +84,37 @@ jobs:
             }
 
             const { candidate, id, marker } = selected;
+            // L'ancien chemin /issues/{id}/events/latest/ répond 404 : on passe par l'organisation,
+            // puis par la liste des événements en secours.
             let latestEvent = {};
-            try {
-              latestEvent = await sentryGet(`${apiRoot}/issues/${id}/events/latest/`);
-            } catch (error) {
-              core.warning(`Latest event unavailable: ${error.message}`);
+            const eventUrls = [
+              `${apiRoot}/organizations/${encodeURIComponent(org)}/issues/${id}/events/latest/`,
+              `${apiRoot}/issues/${id}/events/latest/`,
+            ];
+            for (const url of eventUrls) {
+              try { latestEvent = await sentryGet(url); break; } catch (error) { core.warning(`Latest event unavailable: ${error.message}`); }
+            }
+            if (!latestEvent?.eventID && !latestEvent?.id) {
+              try {
+                const events = await sentryGet(`${apiRoot}/organizations/${encodeURIComponent(org)}/issues/${id}/events/?full=true&per_page=1`);
+                if (Array.isArray(events) && events[0]) latestEvent = events[0];
+              } catch (error) { core.warning(`Event list unavailable: ${error.message}`); }
             }
 
-            const exceptionValues = Array.isArray(latestEvent?.exception?.values)
-              ? latestEvent.exception.values.slice(0, 3)
-              : [];
+            // L'API renvoie la pile dans entries[type=exception] ; le SDK dans exception.values.
+            const exceptionEntry = (latestEvent?.entries || []).find((entry) => entry?.type === "exception");
+            const rawValues = exceptionEntry?.data?.values || latestEvent?.exception?.values || [];
+            const exceptionValues = Array.isArray(rawValues) ? rawValues.slice(0, 3) : [];
+            const SAFE_TAG_KEYS = new Set(["app_area", "operation", "browser", "browser.name", "os", "os.name", "device", "release", "url"]);
+            const safeTags = (latestEvent?.tags || [])
+              .filter((tag) => SAFE_TAG_KEYS.has(String(tag?.key)))
+              .map((tag) => ({ key: redact(tag.key, 40), value: redact(tag.value, 120) }));
+            const breadcrumbEntry = (latestEvent?.entries || []).find((entry) => entry?.type === "breadcrumbs");
+            const breadcrumbs = (breadcrumbEntry?.data?.values || []).slice(-12).map((crumb) => ({
+              category: redact(crumb?.category, 60),
+              level: redact(crumb?.level, 20),
+              message: redact(crumb?.message, 160),
+            }));
             const exceptions = exceptionValues.map((exception) => {
               const frames = Array.isArray(exception?.stacktrace?.frames)
                 ? exception.stacktrace.frames.slice(-24)
@@ -123,7 +143,8 @@ jobs:
               first_seen: redact(candidate.firstSeen, 80),
               last_seen: redact(candidate.lastSeen, 80),
               event_count: Number(candidate.count || 0),
-              web_url: redact(candidate.permalink, 300),
+              tags: safeTags,
+              breadcrumbs,
               exceptions,
             };
 
@@ -139,16 +160,27 @@ jobs:
                 `- Première occurrence : ${incident.first_seen || "inconnue"}`,
                 `- Dernière occurrence : ${incident.last_seen || "inconnue"}`,
                 `- Occurrences : ${incident.event_count}`,
-                `- Lien technique : ${incident.web_url || "indisponible"}`,
+                `- Lien technique : ${redact(candidate.permalink, 300) || "indisponible"}`,
                 "",
                 "Les données transmises à l'agent sont limitées aux métadonnées techniques anonymisées et à la pile d'appels, sans profil, mesure ou donnée nutritionnelle.",
               ].join("\n"),
             });
 
+            // L'incident passe par un fichier (artefact) : GitHub refuse une sortie de job qui pourrait
+            // contenir un secret (ex. le nom de l'organisation Sentry), et la laissait vide.
+            require("fs").writeFileSync("sentry-incident.json", JSON.stringify(incident), { encoding: "utf8", mode: 0o600 });
             core.setOutput("has_issue", "true");
-            core.setOutput("incident_b64", Buffer.from(JSON.stringify(incident), "utf8").toString("base64"));
             core.setOutput("issue_number", String(created.data.number));
             core.setOutput("sentry_short_id", shortId);
+
+      - name: Hand the sanitized incident to the fix job
+        if: steps.scan.outputs.has_issue == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: sentry-incident
+          path: sentry-incident.json
+          retention-days: 1
+          if-no-files-found: error
 
   autofix:
     name: Diagnose, test and deploy a safe fix
@@ -172,17 +204,13 @@ jobs:
       - name: Install trusted dependencies before Codex
         run: npm ci
 
-      - name: Materialize the sanitized incident
-        uses: actions/github-script@v8
-        env:
-          INCIDENT_B64: ${{ needs.scan.outputs.incident_b64 }}
+      - name: Receive the sanitized incident
+        uses: actions/download-artifact@v4
         with:
-          github-token: ${{ github.token }}
-          script: |
-            const fs = require("fs");
-            const decoded = Buffer.from(process.env.INCIDENT_B64, "base64").toString("utf8");
-            JSON.parse(decoded);
-            fs.writeFileSync("sentry-incident.json", decoded, { encoding: "utf8", mode: 0o600 });
+          name: sentry-incident
+
+      - name: Check the incident file
+        run: node -e "const i=JSON.parse(require('fs').readFileSync('sentry-incident.json','utf8')); if(!i.sentry_issue_id) throw new Error('Incident vide'); console.log('Incident', i.short_id, '-', (i.exceptions||[]).length, 'exception(s)')"
 
       - name: Run the maintenance agent only for this new error
         id: codex

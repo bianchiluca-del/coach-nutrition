@@ -1,5 +1,6 @@
 import { supabase } from './supabaseClient';
 import { creditsApiBase } from './aiCredits';
+import { subscribeWithKey } from './pushSubscribe';
 
 // Rappels push : abonnement du téléphone, préférences et test.
 // iPhone : uniquement quand l'app est ouverte depuis l'écran d'accueil (iOS 16.4+).
@@ -59,7 +60,7 @@ export async function enableReminders(userId, settings = DEFAULT_REMINDERS, { we
   if (!publicKey) throw new Error('Les rappels ne sont pas encore activés côté serveur.');
   const reg = await registration();
   await navigator.serviceWorker.ready;
-  const subscription = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: toUint8(publicKey) });
+  const subscription = await subscribeWithKey(reg.pushManager, toUint8(publicKey));
   return saveReminderSettings(userId, settings, { subscription, weighDays });
 }
 
