@@ -42,6 +42,20 @@ const PHOTO_IDS = {
   'energy-balls-avoine': '1678554500191-3885a6fbf8c2',
   'houmous-crudites-galettes': '1683725519288-eab9fa352335',
   'pomme-pb-skyr': '1642339800118-eb551cfa1434',
+  'tartines-jambon-tomate': '1598675002071-3a568260609a',
+  'galettes-jambon-banane': '1767876728081-446db5577f72',
+  'tofu-brouille-pain': '1522803733288-80645f49342c',
+  'oeufs-durs-pomme-galettes': '1577111064880-4601019411fe',
+  // Recettes sans lait : même plat que la version d'origine, même photo.
+  'porridge-vegetal-fruits-rouges': '1614173295347-7746efae7126',
+  'pancakes-avoine-banane-blancs': '1597249637214-a85d31f434d6',
+  'overnight-oats-pomme-cannelle': '1541809570-cce873416d94',
+  'smoothie-bowl-vegetal': '1627308594190-a057cd4bfac8',
+  'wrap-jambon-crudites': '1711488735428-27c6757beb5c',
+  'omelette-blancs-pdt-poivrons': '1639669794539-952631b44515',
+  'porridge-blancs-pomme': '1614173295347-7746efae7126',
+  'yaourt-soja-fruits-amandes': '1530259152377-3a014e1092e0',
+  'shake-vegetal-banane': '1685967836529-b0e8d6938227',
 };
 
 export function recipePhoto(recipeId, width = 640) {

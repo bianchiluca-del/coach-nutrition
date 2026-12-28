@@ -1,5 +1,6 @@
 import { RECIPE_FOODS, RECIPES, fitRecipe, mealMacros, slotForMeal, suggestRecipes } from './recipeEngine.js';
 import { localDateKey } from './date.js';
+import { customMacros } from './customMeal.js';
 
 // ---------------------------------------------------------------------------
 // Planif de la semaine
@@ -88,6 +89,7 @@ export function fitDay(plan = [], dayChoices = {}) {
     let macros = null;
     let fitted = null;
     if (choice?.simple) macros = goal;
+    else if (choice?.custom) macros = customMacros(choice.custom);
     else if (choice?.recipeId) {
       fitted = fittedChoice(meal, choice, carriedTarget(goal, carry));
       macros = fitted?.totals || null;
@@ -101,6 +103,7 @@ export function fitDay(plan = [], dayChoices = {}) {
 export function choiceMacros(meal, choice) {
   if (!choice) return null;
   if (choice.simple) return mealMacros(meal);
+  if (choice.custom) return customMacros(choice.custom);
   const fitted = fittedChoice(meal, choice);
   return fitted ? fitted.totals : null;
 }
@@ -253,9 +256,11 @@ const NAME_ALIASES = [
 const normalize = value => String(value || '').toLowerCase().normalize('NFD')
   .replace(/[̀-ͯ]/g, '').replace(/œ/g, 'oe').replace(/[^a-z0-9]+/g, ' ').trim();
 
+const exactFoodKey = name => Object.keys(RECIPE_FOODS).find(key => normalize(RECIPE_FOODS[key].name) === normalize(name)) || null;
+
 export function foodKeyForName(name) {
   const text = normalize(name);
-  const exact = Object.keys(RECIPE_FOODS).find(key => normalize(RECIPE_FOODS[key].name) === text);
+  const exact = exactFoodKey(name);
   if (exact) return exact;
   return NAME_ALIASES.find(([, pattern]) => pattern.test(text))?.[0] || null;
 }
@@ -268,6 +273,15 @@ function parseQty(qty) {
   const unitText = normalize(match[2]);
   const unit = /piece|unite|tranche/.test(unitText) ? 'piece' : /\bml\b|\bcl\b|\bl\b/.test(unitText) ? 'ml' : 'g';
   return { value: /\bcl\b/.test(unitText) ? value * 10 : /^l$/.test(unitText) ? value * 1000 : value, unit };
+}
+
+// Repas du plan → repas modifiable à la main (point de départ du client).
+export function customFromMeal(meal) {
+  return { items: baseItems(meal).map(item => {
+    const qty = parseQty(item.qty) || { value: 1, unit: 'piece' };
+    const per = Object.fromEntries(['cal', 'p', 'g', 'l'].map(key => [key, (Number(item[key]) || 0) / qty.value]));
+    return { name: item.name, amount: qty.value, unit: qty.unit, per, fromPlan: true };
+  }) };
 }
 
 const ceilTo = (value, step) => Math.ceil(value / step) * step;
@@ -329,11 +343,16 @@ export function buildShoppingList(entries = []) {
       }
       return;
     }
-    if (choice.simple) {
-      for (const item of baseItems(meal)) {
-        const qty = parseQty(item.qty);
-        if (!qty) continue;
-        let foodKey = foodKeyForName(item.name);
+    if (choice.simple || choice.custom) {
+      const rows = choice.custom
+        ? choice.custom.items.map(item => ({ name: item.name, qty: { value: item.amount, unit: item.unit }, exact: !item.fromPlan }))
+        : baseItems(meal).map(item => ({ name: item.name, qty: parseQty(item.qty) }));
+      for (const item of rows) {
+        const qty = item.qty;
+        if (!qty || !(qty.value > 0)) continue;
+        // Aliment ajouté à la main : on garde son nom précis (« Cuisse de
+        // poulet » ne doit pas devenir « Filet de poulet »).
+        let foodKey = item.exact ? exactFoodKey(item.name) : foodKeyForName(item.name);
         const food = foodKey ? RECIPE_FOODS[foodKey] : null;
         // Unités incompatibles (ex. « 2 pièces » de riz) : on garde le nom tel quel.
         if (foodKey && Boolean(food?.piece) !== (qty.unit === 'piece') && !(qty.unit === 'piece' && foodKey === 'eggs')) foodKey = null;

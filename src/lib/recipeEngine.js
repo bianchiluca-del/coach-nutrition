@@ -231,7 +231,7 @@ export function suggestRecipes(target, { slot = 'main', preferences, filters = [
 // ----- Reste du jour : sucré ou salé -----
 // Le soir, le client choisit l'envie (sucré / salé) et on cale une recette
 // sur ce qu'il lui reste à manger. Calcul 100 % local, aucun appel IA.
-const SAVORY_SNACKS = new Set(['houmous-crudites-galettes']);
+const SAVORY_SNACKS = new Set(['houmous-crudites-galettes', 'oeufs-durs-pomme-galettes']);
 
 export function recipeTaste(recipe) {
   if (recipe.category === 'Sucré') return 'sweet';
