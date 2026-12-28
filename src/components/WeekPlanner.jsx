@@ -337,11 +337,12 @@ function Sheet({ title, subtitle, onClose, children, footer }) {
   );
 }
 
-const PICKER_FILTERS = FILTERS.filter(filter => ['quick', 'no-cook', 'nomade', 'batch'].includes(filter.id));
+const PICKER_FILTERS = FILTERS.filter(filter => ['quick', 'no-cook', 'nomade', 'batch', 'vegetarian'].includes(filter.id));
 
 function PickerSheet({ day, meal, plan, dayChoices, current, preferences, foodDb, onClose, onChoose }) {
   const [composing, setComposing] = useState(Boolean(current?.custom));
   const [filters, setFilters] = useState([]);
+  const [query, setQuery] = useState('');
   // Cible corrigée des repas déjà prévus avant celui-ci ce jour-là.
   const target = useMemo(() => {
     const others = { ...dayChoices };
@@ -355,7 +356,7 @@ function PickerSheet({ day, meal, plan, dayChoices, current, preferences, foodDb
     }
     return carriedTarget(mealMacros(meal), carry);
   }, [plan, dayChoices, meal]);
-  const options = useMemo(() => suggestRecipes(target, { slot: slotForMeal(meal), preferences, filters, limit: 30 }), [target, meal, preferences, filters]);
+  const options = useMemo(() => suggestRecipes(target, { slot: slotForMeal(meal), preferences, filters, query, limit: 200 }), [target, meal, preferences, filters, query]);
   const goal = mealMacros(meal);
   const toggle = id => setFilters(list => (list.includes(id) ? list.filter(item => item !== id) : [...list, id]));
   return (
@@ -371,14 +372,15 @@ function PickerSheet({ day, meal, plan, dayChoices, current, preferences, foodDb
         <span className="min-w-0 flex-1"><span className="block text-sm font-bold text-stone-900">Composer mon repas</span><span className="block text-[11px] text-stone-500">Pars de ton plan, ajoute ou retire des aliments</span></span>
         <ChevronRight size={18} className="text-stone-300" />
       </button>
-      <p className="mb-2 text-[11px] font-bold uppercase tracking-[0.12em] text-stone-400">Recettes calées sur ce repas</p>
+      <p className="mb-2 text-[11px] font-bold uppercase tracking-[0.12em] text-stone-400">Recettes calées sur ce repas · {options.length}</p>
+      <input type="search" autoComplete="off" value={query} onChange={event => setQuery(event.target.value)} placeholder="Chercher un plat ou un aliment…" aria-label="Chercher un plat ou un aliment" className="mb-3 h-12 w-full rounded-2xl border border-stone-200 bg-white px-4 text-base text-stone-900" />
       <div className="-mx-1 mb-3 flex gap-1.5 overflow-x-auto px-1 pb-1">
         {PICKER_FILTERS.map(filter => (
           <button key={filter.id} type="button" onClick={() => toggle(filter.id)} aria-pressed={filters.includes(filter.id)}
             className={`min-h-10 shrink-0 rounded-full px-3 text-xs font-semibold ${filters.includes(filter.id) ? 'bg-stone-900 text-white' : 'border border-stone-200 bg-white text-stone-600'}`}>{filter.label}</button>
         ))}
       </div>
-      {options.length === 0 && <p className="rounded-2xl bg-stone-50 p-4 text-center text-sm text-stone-500">Aucune recette avec ces filtres. Retire un filtre ou compose ton repas.</p>}
+      {options.length === 0 && <p className="rounded-2xl bg-stone-50 p-4 text-center text-sm text-stone-500">Aucune recette trouvée. Change ta recherche, retire un filtre ou compose ton repas.</p>}
       <div className="space-y-2">
         {options.map(fitted => {
           const selected = current?.recipeId === fitted.recipe.id;

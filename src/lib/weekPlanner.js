@@ -225,17 +225,17 @@ export const AISLES = [
 ];
 
 const AISLE_BY_FOOD = {
-  produce: ['vegetables', 'broccoli', 'greenBeans', 'spinach', 'mushrooms', 'tomato', 'cucumber', 'salad', 'peppers', 'banana', 'berries', 'apple', 'avocado', 'potato', 'sweetPotato', 'fruit'],
-  protein: ['chicken', 'turkey', 'leanBeef', 'salmon', 'trout', 'whiteFish', 'shrimp', 'smokedSalmon', 'chickenHam', 'tofu'],
-  fresh: ['eggs', 'eggWhite', 'skyr', 'cottage', 'feta', 'mozzarella', 'gratedCheese', 'parmesan', 'soyYogurt', 'hummus'],
-  pantry: ['oats', 'bread', 'tortilla', 'burgerBun', 'pita', 'riceCakes', 'rice', 'pasta', 'soba', 'couscous', 'quinoa', 'lentils', 'chickpeas', 'redBeans', 'tuna', 'tomatoSauce', 'coconutLight', 'soySauce', 'honey', 'darkChoco', 'compote'],
-  extras: ['oliveOil', 'sesameOil', 'almonds', 'walnuts', 'peanutButter', 'whey', 'soyProtein'],
+  produce: ['vegetables', 'broccoli', 'greenBeans', 'spinach', 'mushrooms', 'tomato', 'cucumber', 'salad', 'peppers', 'banana', 'berries', 'apple', 'avocado', 'potato', 'sweetPotato', 'fruit', 'kiwi', 'mango', 'pear', 'pineapple', 'clementine', 'carrot', 'zucchini', 'cauliflower', 'asparagus', 'peas'],
+  protein: ['chicken', 'turkey', 'leanBeef', 'salmon', 'trout', 'whiteFish', 'shrimp', 'smokedSalmon', 'chickenHam', 'tofu', 'turkeyMince', 'beefStrips', 'pork', 'seitan', 'tempeh', 'edamame'],
+  fresh: ['greekYogurt', 'eggs', 'eggWhite', 'skyr', 'cottage', 'feta', 'mozzarella', 'gratedCheese', 'parmesan', 'soyYogurt', 'hummus'],
+  pantry: ['oats', 'bread', 'tortilla', 'burgerBun', 'pita', 'riceCakes', 'rice', 'pasta', 'soba', 'couscous', 'quinoa', 'lentils', 'chickpeas', 'redBeans', 'tuna', 'tomatoSauce', 'coconutLight', 'soySauce', 'honey', 'darkChoco', 'compote', 'soyChunks', 'greenLentils', 'blackBeans', 'englishMuffin', 'bagel', 'cornTortilla', 'riceNoodles', 'dates', 'cocoa'],
+  extras: ['oliveOil', 'sesameOil', 'almonds', 'walnuts', 'peanutButter', 'whey', 'soyProtein', 'chia'],
 };
 const aisleOf = key => Object.keys(AISLE_BY_FOOD).find(aisle => AISLE_BY_FOOD[aisle].includes(key)) || 'other';
 
 // Féculents pesés cuits dans le plan : on achète du sec (≈ poids cuit / facteur).
-const COOKED_FACTOR = { rice: 2.6, pasta: 2.3, soba: 2.3, couscous: 2.4, quinoa: 2.7, lentils: 2.4 };
-const CANNED = { chickpeas: 240, redBeans: 240, tuna: 140 }; // grammes égouttés par boîte standard
+const COOKED_FACTOR = { rice: 2.6, pasta: 2.3, soba: 2.3, couscous: 2.4, quinoa: 2.7, lentils: 2.4, greenLentils: 2.4, riceNoodles: 2.4 };
+const CANNED = { chickpeas: 240, redBeans: 240, blackBeans: 240, tuna: 140 }; // grammes égouttés par boîte standard
 
 // Noms libres du plan → aliment connu (l'ordre compte : le plus précis d'abord).
 const NAME_ALIASES = [

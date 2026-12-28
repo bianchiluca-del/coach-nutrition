@@ -63,3 +63,22 @@ test('la recherche masque ce que le client ne peut pas manger', () => {
   const noNuts = buildPreferences({ allergies: 'fruits à coque' });
   assert.equal(foodDb.oleagineux.filter(food => dbFoodAllowed(food.name, 'oleagineux', noNuts)).some(food => /noix|amande|cajou|pistache/i.test(food.name)), false);
 });
+
+test('grand choix : chaque régime a de quoi varier, et chaque aliment a son rayon', async () => {
+  const { RECIPES, RECIPE_FOODS } = await import('../src/lib/recipeData.js');
+  const { AISLES, buildShoppingList: build } = await import('../src/lib/weekPlanner.js');
+  assert.ok(RECIPES.length >= 110);
+  const main = { p: 35, g: 60, l: 10 };
+  const snack = { p: 20, g: 30, l: 5 };
+  for (const answers of [{}, { allergies: 'lactose' }, { allergies: 'gluten' }, { allergies: 'œufs' }, { dietaryStyle: 'vegetarian' }, { dietaryStyle: 'vegan' }]) {
+    const count = (target, slot) => suggestRecipes(target, { slot, preferences: buildPreferences(answers) }).filter(row => row.fit.ok).length;
+    assert.ok(count(main, 'main') >= 6, `repas ${JSON.stringify(answers)} : ${count(main, 'main')}`);
+    assert.ok(count(snack, 'snack') >= 7, `collations ${JSON.stringify(answers)} : ${count(snack, 'snack')}`);
+  }
+  assert.ok(AISLES.length > 0);
+  for (const recipe of RECIPES) {
+    const list = build([{ day: 'd', meal, choice: { recipeId: recipe.id } }]);
+    assert.ok(!list.sections.some(section => section.id === 'other'), recipe.id);
+    for (const item of recipe.ingredients) assert.ok(RECIPE_FOODS[item.food].swaps?.every(key => RECIPE_FOODS[key]) ?? true, item.food);
+  }
+});
