@@ -103,6 +103,10 @@ export const RECIPE_FOODS = {
   cauliflower: { name: 'Chou-fleur', cal: 25, p: 1.9, g: 3, l: 0.3, step: 10, tags: ['vegan'], swaps: ['broccoli'] },
   asparagus: { name: 'Asperges', cal: 22, p: 2.2, g: 2.5, l: 0.2, step: 10, tags: ['vegan'], swaps: ['greenBeans'] },
   peas: { name: 'Petits pois', cal: 78, p: 5.4, g: 10, l: 0.5, step: 10, tags: ['vegan'] },
+  puffedRice: { name: 'Riz soufflé nature', cal: 385, p: 7, g: 86, l: 1.2, step: 5, max: 50, tags: ['vegan'] },
+  coconutFlakes: { name: 'Noix de coco râpée', cal: 660, p: 6.5, g: 7, l: 64, step: 5, max: 30, tags: ['vegan'], swaps: ['almonds'] },
+  cranberries: { name: 'Cranberries séchées', cal: 325, p: 0.2, g: 78, l: 1.1, step: 5, max: 50, tags: ['vegan'], swaps: ['dates'] },
+  pumpkinSeeds: { name: 'Graines de courge', cal: 575, p: 30, g: 10, l: 49, step: 5, max: 40, tags: ['vegan'] },
 };
 
 // Rôles : protein / carb / fat sont ajustés par le calculateur.
@@ -274,6 +278,8 @@ export const RECIPES = [
   { id: 'oeufs-durs-pomme-galettes', name: 'Œufs durs, pomme & galettes de riz', emoji: '🥚', slots: ['snack'], minutes: 10, tags: ['nomade', 'batch'], category: 'Collations',
     ingredients: [I('eggs', 'protein', 2), I('apple', 'carb', 130), I('riceCakes', 'carb', 2)],
     steps: ['Cuis les œufs 10 min dans l’eau bouillante, puis passe-les sous l’eau froide.', 'Emporte-les avec la pomme et les galettes.'] },
+
+
 
 
   // ===== GRAND CHOIX (déc. 2026) =====
@@ -472,4 +478,28 @@ export const RECIPES = [
   { id: 'chia-pudding-fruits-rouges', name: 'Chia pudding aux fruits rouges', emoji: '🍓', slots: ['snack'], minutes: 5, tags: ['no-cook', 'nomade', 'batch'], category: 'Collations',
     ingredients: [I('soyYogurt', 'fixed', 100), I('soyProtein', 'protein', 15), I('chia', 'fat', 15), I('berries', 'carb', 180)],
     steps: ['La veille, mélange le yaourt soja, la protéine végétale, le chia et 80 ml d’eau.', 'Laisse au frigo toute la nuit.', 'Ajoute les fruits rouges.'] },
+  { id: 'barre-choco-cacahuete', name: 'Barre protéinée choco-cacahuète', emoji: '🍫', slots: ['snack'], minutes: 15, tags: ['no-cook', 'nomade', 'batch'], category: 'Collations',
+    ingredients: [I('oats', 'carb', 20), I('whey', 'protein', 20), I('honey', 'carb', 10), I('peanutButter', 'fat', 10), I('darkChoco', 'fixed', 5)],
+    steps: ['Mélange l’avoine et la whey, puis ajoute le beurre de cacahuète et le miel tiédis.', 'Ajoute de l’eau cuillère par cuillère, jusqu’à une pâte qui se tient.', 'Tasse dans un moule, nappe de chocolat fondu et laisse 1 h au frigo.'] },
+  { id: 'barre-brownie-dattes', name: 'Barre façon brownie dattes & cacao', emoji: '🟤', slots: ['snack'], minutes: 15, tags: ['no-cook', 'nomade', 'batch'], category: 'Collations',
+    ingredients: [I('dates', 'carb', 35), I('soyProtein', 'protein', 20), I('cocoa', 'fixed', 5), I('almonds', 'fat', 10)],
+    steps: ['Fais tremper les dattes 10 min dans l’eau chaude, égoutte et mixe-les.', 'Ajoute la protéine végétale, le cacao et les amandes hachées, avec un peu d’eau si besoin.', 'Tasse dans un moule et laisse 2 h au frigo avant de couper.'] },
+  { id: 'barre-riz-souffle', name: 'Barre croustillante au riz soufflé', emoji: '🍘', slots: ['snack'], minutes: 10, tags: ['no-cook', 'nomade', 'batch'], category: 'Collations',
+    ingredients: [I('puffedRice', 'carb', 20), I('whey', 'protein', 20), I('honey', 'carb', 10), I('peanutButter', 'fat', 10)],
+    steps: ['Fais tiédir le miel et le beurre de cacahuète, puis incorpore la whey hors du feu.', 'Ajoute le riz soufflé et un trait d’eau, mélange vite.', 'Tasse fort dans un moule et laisse 1 h au frigo.'] },
+  { id: 'barre-coco-dattes', name: 'Barre coco & dattes', emoji: '🥥', slots: ['snack'], minutes: 15, tags: ['no-cook', 'nomade', 'batch'], category: 'Collations',
+    ingredients: [I('oats', 'carb', 15), I('dates', 'carb', 25), I('soyProtein', 'protein', 20), I('coconutFlakes', 'fat', 10)],
+    steps: ['Mixe les dattes avec 1 à 2 c. à soupe d’eau tiède.', 'Ajoute l’avoine, la protéine végétale et la noix de coco râpée.', 'Tasse dans un moule, parsème de coco et laisse 2 h au frigo.'] },
+  { id: 'barre-courge-cranberries', name: 'Barre graines de courge & cranberries', emoji: '🎃', slots: ['snack'], minutes: 15, tags: ['no-cook', 'nomade', 'batch'], category: 'Collations',
+    ingredients: [I('oats', 'carb', 20), I('cranberries', 'carb', 20), I('soyProtein', 'protein', 20), I('pumpkinSeeds', 'fat', 15)],
+    steps: ['Hache les cranberries et les graines de courge.', 'Mélange avec l’avoine, la protéine végétale et 2 à 3 c. à soupe d’eau tiède, jusqu’à une pâte collante.', 'Tasse fort dans un moule et laisse 2 h au frigo.'] },
+  { id: 'barre-banane-noix-four', name: 'Barre moelleuse banane & noix au four', emoji: '🍌', slots: ['snack'], minutes: 30, tags: ['nomade', 'batch'], category: 'Collations',
+    ingredients: [I('oats', 'carb', 25), I('banana', 'carb', 50), I('eggWhite', 'fixed', 40), I('whey', 'protein', 15), I('walnuts', 'fat', 10)],
+    steps: ['Écrase la banane, mélange avec les blancs d’œufs, l’avoine et la whey.', 'Ajoute les noix et un peu de cannelle, étale dans un moule.', 'Cuis environ 20 min à 170 °C, laisse refroidir puis coupe.'] },
+  { id: 'barre-pomme-cannelle-four', name: 'Barre pomme-cannelle au four', emoji: '🍏', slots: ['snack'], minutes: 30, tags: ['nomade', 'batch'], category: 'Collations',
+    ingredients: [I('oats', 'carb', 30), I('compote', 'carb', 60), I('soyProtein', 'protein', 20), I('almonds', 'fat', 10)],
+    steps: ['Mélange l’avoine, la protéine végétale et la cannelle.', 'Ajoute la compote et les amandes hachées, étale dans un moule.', 'Cuis environ 20 min à 170 °C, laisse refroidir puis coupe.'] },
+  { id: 'barre-glacee-skyr-fruits', name: 'Barre glacée skyr & fruits rouges', emoji: '🍓', slots: ['snack'], minutes: 10, tags: ['no-cook', 'batch'], category: 'Collations',
+    ingredients: [I('skyr', 'protein', 150), I('berries', 'carb', 120), I('honey', 'carb', 10), I('almonds', 'fat', 10)],
+    steps: ['Mélange le skyr avec le miel, étale sur du papier cuisson en couche de 1,5 cm.', 'Ajoute les fruits rouges et les amandes.', 'Congèle 3 h, coupe en barres et sors-les 5 min avant de les manger.'] },
 ];

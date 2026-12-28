@@ -228,8 +228,8 @@ const AISLE_BY_FOOD = {
   produce: ['vegetables', 'broccoli', 'greenBeans', 'spinach', 'mushrooms', 'tomato', 'cucumber', 'salad', 'peppers', 'banana', 'berries', 'apple', 'avocado', 'potato', 'sweetPotato', 'fruit', 'kiwi', 'mango', 'pear', 'pineapple', 'clementine', 'carrot', 'zucchini', 'cauliflower', 'asparagus', 'peas'],
   protein: ['chicken', 'turkey', 'leanBeef', 'salmon', 'trout', 'whiteFish', 'shrimp', 'smokedSalmon', 'chickenHam', 'tofu', 'turkeyMince', 'beefStrips', 'pork', 'seitan', 'tempeh', 'edamame'],
   fresh: ['greekYogurt', 'eggs', 'eggWhite', 'skyr', 'cottage', 'feta', 'mozzarella', 'gratedCheese', 'parmesan', 'soyYogurt', 'hummus'],
-  pantry: ['oats', 'bread', 'tortilla', 'burgerBun', 'pita', 'riceCakes', 'rice', 'pasta', 'soba', 'couscous', 'quinoa', 'lentils', 'chickpeas', 'redBeans', 'tuna', 'tomatoSauce', 'coconutLight', 'soySauce', 'honey', 'darkChoco', 'compote', 'soyChunks', 'greenLentils', 'blackBeans', 'englishMuffin', 'bagel', 'cornTortilla', 'riceNoodles', 'dates', 'cocoa'],
-  extras: ['oliveOil', 'sesameOil', 'almonds', 'walnuts', 'peanutButter', 'whey', 'soyProtein', 'chia'],
+  pantry: ['oats', 'bread', 'tortilla', 'burgerBun', 'pita', 'riceCakes', 'rice', 'pasta', 'soba', 'couscous', 'quinoa', 'lentils', 'chickpeas', 'redBeans', 'tuna', 'tomatoSauce', 'coconutLight', 'soySauce', 'honey', 'darkChoco', 'compote', 'soyChunks', 'greenLentils', 'blackBeans', 'englishMuffin', 'bagel', 'cornTortilla', 'riceNoodles', 'dates', 'cocoa', 'puffedRice', 'cranberries'],
+  extras: ['oliveOil', 'sesameOil', 'almonds', 'walnuts', 'peanutButter', 'whey', 'soyProtein', 'chia', 'coconutFlakes', 'pumpkinSeeds'],
 };
 const aisleOf = key => Object.keys(AISLE_BY_FOOD).find(aisle => AISLE_BY_FOOD[aisle].includes(key)) || 'other';
 

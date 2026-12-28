@@ -122,6 +122,15 @@ const PHOTO_IDS = {
   'yaourt-grec-miel-amandes': '1588068403046-169c80c69938',
   'compote-skyr-cannelle': '1670843838196-0c1c15e85d5e',
   'chia-pudding-fruits-rouges': '1612182062572-e29c5dfb5eb4',
+  // Barres protéinées maison.
+  'barre-choco-cacahuete': '1598533877603-1bb7bc9bc746',
+  'barre-brownie-dattes': '1633847901094-27f56dd4bec7',
+  'barre-riz-souffle': '1608202894919-7de927a754c7',
+  'barre-coco-dattes': '1610529540353-ac2205b56c09',
+  'barre-courge-cranberries': '1782861826337-e136b28b98ea',
+  'barre-banane-noix-four': '1554886729-fe8d4499a108',
+  'barre-pomme-cannelle-four': '1633360821154-1935fb5671e6',
+  'barre-glacee-skyr-fruits': '1763080348919-0a4969e31afc',
 };
 
 export function recipePhoto(recipeId, width = 640) {
