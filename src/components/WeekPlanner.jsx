@@ -3,8 +3,10 @@ import { createPortal } from 'react-dom';
 import { Check, ChevronLeft, ChevronRight, Clock, Copy, Eye, Plus, RefreshCw, Repeat2, Share2, ShoppingCart, Sparkles, Trash2, X } from 'lucide-react';
 import Mascot from './Mascot.jsx';
 import { FitBadge, MealIcon, RecipeDetailSheet, RecipeImage } from './RecipeKit.jsx';
-import { FILTERS, friendlyQty, mealMacros, slotForMeal, suggestRecipes } from '../lib/recipeEngine.js';
-import { DAY_TOLERANCE, WEEKDAY_SHORT, addDaysKey, autoFillWeek, buildShoppingList, carriedTarget, countPlanned, dayStats, emptyWeek, fitDay, pruneWeeks, setChoice, shoppingListText, weekDays, weekEntries, weekRangeLabel, weekStartKey } from '../lib/weekPlanner.js';
+import { FILTERS, fitAssessment, friendlyQty, mealMacros, slotForMeal, suggestRecipes } from '../lib/recipeEngine.js';
+import { DAY_TOLERANCE, WEEKDAY_SHORT, addDaysKey, autoFillWeek, buildShoppingList, carriedTarget, countPlanned, customFromMeal, dayStats, emptyWeek, fitDay, pruneWeeks, setChoice, shoppingListText, weekDays, weekEntries, weekRangeLabel, weekStartKey } from '../lib/weekPlanner.js';
+import { balanceCustom, customAmountLabel, customItemFromFood, customMacros, searchFoods } from '../lib/customMeal.js';
+import { portionFor } from '../lib/portions.js';
 import { localDateKey, longDayLabel } from '../lib/date.js';
 
 const STORAGE_PREFIX = 'coach-nutrition:';
@@ -33,13 +35,16 @@ export function plannedForDay(storageKey, dateKey, plan, modeId, defaultModeId =
   return Object.fromEntries(Object.entries(day).filter(([, info]) => info.fitted).map(([mealId, info]) => [mealId, info.fitted]));
 }
 
+// Même recette, ou même repas composé à la main.
+const sameDish = (a, b) => Boolean(a && b) && ((Boolean(b.recipeId) && a.recipeId === b.recipeId) || (Boolean(b.custom) && JSON.stringify(a.custom) === JSON.stringify(b.custom)));
+
 function pepineMessage(planned, total, listCount) {
   if (planned === 0) return 'On prépare ta semaine ? Un tap et je propose tous les repas, calés sur tes macros. Tu changes ce que tu veux ensuite.';
   if (planned < total) return `Plus que ${total - planned} repas à prévoir. Ta liste de courses se remplit au fur et à mesure.`;
   return `Ta semaine est prête ! ${listCount} articles t’attendent dans ta liste de courses.`;
 }
 
-export default function WeekPlanner({ storageKey, modes = [], defaultModeId, defaultModeForDay = null, planForMode, preferences }) {
+export default function WeekPlanner({ storageKey, modes = [], defaultModeId, defaultModeForDay = null, planForMode, preferences, foodDb = {} }) {
   const todayKey = localDateKey();
   const [weeks, setWeeks] = useState(() => loadWeeks(storageKey));
   const [weekStart, setWeekStart] = useState(() => weekStartKey(todayKey));
@@ -88,7 +93,7 @@ export default function WeekPlanner({ storageKey, modes = [], defaultModeId, def
   const toggleRepeat = (fromDay, mealId, toDay) => {
     const source = week.meals?.[fromDay]?.[mealId];
     if (!source) return;
-    const already = week.meals?.[toDay]?.[mealId]?.recipeId === source.recipeId && source.recipeId;
+    const already = sameDish(week.meals?.[toDay]?.[mealId], source);
     updateWeek(current => setChoice(current, toDay, mealId, already ? null : source), already ? 'Retiré de ce jour' : 'Copié · liste de courses mise à jour');
   };
 
@@ -191,7 +196,7 @@ export default function WeekPlanner({ storageKey, modes = [], defaultModeId, def
               onRemove={() => choose(selectedDay, meal.id, null)}
               repeatOpen={repeatFor === slotKey}
               onToggleRepeatPanel={() => setRepeatFor(current => (current === slotKey ? null : slotKey))}
-              repeatDays={days.filter(day => day !== selectedDay).map(day => ({ day, label: WEEKDAY_SHORT[days.indexOf(day)], active: Boolean(choice?.recipeId) && week.meals?.[day]?.[meal.id]?.recipeId === choice.recipeId, available: planForDay(day).some(row => row.id === meal.id) }))}
+              repeatDays={days.filter(day => day !== selectedDay).map(day => ({ day, label: WEEKDAY_SHORT[days.indexOf(day)], active: sameDish(week.meals?.[day]?.[meal.id], choice), available: planForDay(day).some(row => row.id === meal.id) }))}
               onRepeat={toDay => toggleRepeat(selectedDay, meal.id, toDay)}
             />
           );
@@ -210,7 +215,7 @@ export default function WeekPlanner({ storageKey, modes = [], defaultModeId, def
         </div>
       </div>
 
-      {picker && <PickerSheet day={picker.day} meal={picker.meal} plan={planForDay(picker.day)} dayChoices={week.meals?.[picker.day] || {}} current={week.meals?.[picker.day]?.[picker.meal.id]} preferences={preferences}
+      {picker && <PickerSheet day={picker.day} meal={picker.meal} plan={planForDay(picker.day)} dayChoices={week.meals?.[picker.day] || {}} current={week.meals?.[picker.day]?.[picker.meal.id]} preferences={preferences} foodDb={foodDb}
         onClose={() => setPicker(null)}
         onChoose={choice => { choose(picker.day, picker.meal.id, choice); setPicker(null); }} />}
       {viewing && <RecipeDetailSheet fitted={viewing.fitted} preferences={preferences} mealLabel={viewing.meal.name} onClose={() => setViewing(null)} onUse={null} />}
@@ -282,16 +287,16 @@ function MealSlot({ tourTarget = false, meal, choice, info, onPick, onView, onRe
         </button>
       ) : (
         <div className="mt-3 rounded-2xl bg-stone-50 p-3">
-          <p className="mb-1.5 text-[11px] font-bold uppercase tracking-[0.1em] text-stone-400">Version simple de ton plan</p>
-          <ul className="space-y-1">{(meal.items || []).filter(item => !item.aiAdded && !item.suppl).map(item => <li key={item.id} className="flex justify-between gap-2 text-[13px]"><span className="text-stone-700">{item.name}</span><span className="shrink-0 font-bold tabular-nums text-stone-900">{friendlyQty(item.qty)}</span></li>)}</ul>
+          <p className="mb-1.5 text-[11px] font-bold uppercase tracking-[0.1em] text-stone-400">{choice.custom ? `Mon repas composé · ${fmt(info?.macros?.cal)} kcal` : 'Version simple de ton plan'}</p>
+          <ul className="space-y-1">{(choice.custom ? choice.custom.items.map((item, index) => ({ id: index, name: item.name, qty: customAmountLabel(item) })) : (meal.items || []).filter(item => !item.aiAdded && !item.suppl)).map(item => <li key={item.id} className="flex justify-between gap-2 text-[13px]"><span className="text-stone-700">{item.name}</span><span className="shrink-0 font-bold tabular-nums text-stone-900">{friendlyQty(item.qty)}</span></li>)}</ul>
         </div>
       )}
       <div className="mt-2 grid grid-cols-3 gap-1.5">
         <button type="button" onClick={onPick} className="flex min-h-11 items-center justify-center gap-1 rounded-xl border border-stone-200 text-xs font-semibold text-stone-700"><RefreshCw size={14} /> Changer</button>
-        <button type="button" onClick={onToggleRepeatPanel} disabled={!fitted} aria-expanded={repeatOpen} className={`flex min-h-11 items-center justify-center gap-1 rounded-xl border text-xs font-semibold disabled:opacity-40 ${repeatOpen ? 'border-stone-900 bg-stone-900 text-white' : 'border-stone-200 text-stone-700'}`}><Repeat2 size={14} /> Répéter</button>
+        <button type="button" onClick={onToggleRepeatPanel} disabled={!fitted && !choice.custom} aria-expanded={repeatOpen} className={`flex min-h-11 items-center justify-center gap-1 rounded-xl border text-xs font-semibold disabled:opacity-40 ${repeatOpen ? 'border-stone-900 bg-stone-900 text-white' : 'border-stone-200 text-stone-700'}`}><Repeat2 size={14} /> Répéter</button>
         <button type="button" onClick={onRemove} className="flex min-h-11 items-center justify-center gap-1 rounded-xl border border-stone-200 text-xs font-semibold text-stone-500"><X size={14} /> Retirer</button>
       </div>
-      {repeatOpen && fitted && (
+      {repeatOpen && (fitted || choice.custom) && (
         <div className="mt-2 rounded-2xl bg-stone-50 p-3">
           <p className="mb-2 text-xs font-semibold text-stone-600">Le même plat d’autres jours (pratique pour le batch cooking) :</p>
           <div className="flex flex-wrap gap-1.5">
@@ -302,7 +307,7 @@ function MealSlot({ tourTarget = false, meal, choice, info, onPick, onView, onRe
               </button>
             ))}
           </div>
-          <p className="mt-2 text-[11px] text-stone-400">Les grammages restent calés sur chaque journée.</p>
+          <p className="mt-2 text-[11px] text-stone-400">{choice.custom ? 'Les quantités que tu as choisies restent les mêmes.' : 'Les grammages restent calés sur chaque journée.'}</p>
         </div>
       )}
     </article>
@@ -332,10 +337,12 @@ function Sheet({ title, subtitle, onClose, children, footer }) {
   );
 }
 
-const PICKER_FILTERS = FILTERS.filter(filter => ['quick', 'no-cook', 'nomade', 'batch'].includes(filter.id));
+const PICKER_FILTERS = FILTERS.filter(filter => ['quick', 'no-cook', 'nomade', 'batch', 'vegetarian'].includes(filter.id));
 
-function PickerSheet({ day, meal, plan, dayChoices, current, preferences, onClose, onChoose }) {
+function PickerSheet({ day, meal, plan, dayChoices, current, preferences, foodDb, onClose, onChoose }) {
+  const [composing, setComposing] = useState(Boolean(current?.custom));
   const [filters, setFilters] = useState([]);
+  const [query, setQuery] = useState('');
   // Cible corrigée des repas déjà prévus avant celui-ci ce jour-là.
   const target = useMemo(() => {
     const others = { ...dayChoices };
@@ -349,24 +356,31 @@ function PickerSheet({ day, meal, plan, dayChoices, current, preferences, onClos
     }
     return carriedTarget(mealMacros(meal), carry);
   }, [plan, dayChoices, meal]);
-  const options = useMemo(() => suggestRecipes(target, { slot: slotForMeal(meal), preferences, filters, limit: 30 }), [target, meal, preferences, filters]);
+  const options = useMemo(() => suggestRecipes(target, { slot: slotForMeal(meal), preferences, filters, query, limit: 200 }), [target, meal, preferences, filters, query]);
   const goal = mealMacros(meal);
   const toggle = id => setFilters(list => (list.includes(id) ? list.filter(item => item !== id) : [...list, id]));
   return (
     <Sheet title={meal.name} subtitle={`${capitalize(longDayLabel(day))} · cible ${fmt(goal.cal)} kcal · P ${fmt(goal.p)} · G ${fmt(goal.g)} · L ${fmt(goal.l)}`} onClose={onClose}>
-      <button type="button" onClick={() => onChoose({ simple: true })} className={`mb-4 flex w-full items-center gap-3 rounded-2xl border p-3 text-left ${current?.simple ? 'border-emerald-500 bg-emerald-50' : 'border-stone-200 bg-stone-50'}`}>
+      {composing ? <CustomMealEditor meal={meal} target={target} initial={current?.custom} foodDb={foodDb} preferences={preferences} onBack={() => setComposing(false)} onSave={onChoose} /> : <>
+      <button type="button" onClick={() => onChoose({ simple: true })} className={`mb-2 flex w-full items-center gap-3 rounded-2xl border p-3 text-left ${current?.simple ? 'border-emerald-500 bg-emerald-50' : 'border-stone-200 bg-stone-50'}`}>
         <MealIcon meal={meal} />
         <span className="min-w-0 flex-1"><span className="block text-sm font-bold text-stone-900">Version simple de mon plan</span><span className="block truncate text-[11px] text-stone-500">{(meal.items || []).filter(item => !item.aiAdded && !item.suppl).map(item => item.name).join(' · ')}</span></span>
         {current?.simple ? <Check size={18} className="text-emerald-600" /> : <ChevronRight size={18} className="text-stone-300" />}
       </button>
-      <p className="mb-2 text-[11px] font-bold uppercase tracking-[0.12em] text-stone-400">Recettes calées sur ce repas</p>
+      <button type="button" onClick={() => setComposing(true)} className={`mb-4 flex w-full items-center gap-3 rounded-2xl border p-3 text-left ${current?.custom ? 'border-emerald-500 bg-emerald-50' : 'border-stone-200 bg-stone-50'}`}>
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-stone-900 text-white"><Plus size={20} /></span>
+        <span className="min-w-0 flex-1"><span className="block text-sm font-bold text-stone-900">Composer mon repas</span><span className="block text-[11px] text-stone-500">Pars de ton plan, ajoute ou retire des aliments</span></span>
+        <ChevronRight size={18} className="text-stone-300" />
+      </button>
+      <p className="mb-2 text-[11px] font-bold uppercase tracking-[0.12em] text-stone-400">Recettes calées sur ce repas · {options.length}</p>
+      <input type="search" autoComplete="off" value={query} onChange={event => setQuery(event.target.value)} placeholder="Chercher un plat ou un aliment…" aria-label="Chercher un plat ou un aliment" className="mb-3 h-12 w-full rounded-2xl border border-stone-200 bg-white px-4 text-base text-stone-900" />
       <div className="-mx-1 mb-3 flex gap-1.5 overflow-x-auto px-1 pb-1">
         {PICKER_FILTERS.map(filter => (
           <button key={filter.id} type="button" onClick={() => toggle(filter.id)} aria-pressed={filters.includes(filter.id)}
             className={`min-h-10 shrink-0 rounded-full px-3 text-xs font-semibold ${filters.includes(filter.id) ? 'bg-stone-900 text-white' : 'border border-stone-200 bg-white text-stone-600'}`}>{filter.label}</button>
         ))}
       </div>
-      {options.length === 0 && <p className="rounded-2xl bg-stone-50 p-4 text-center text-sm text-stone-500">Aucune recette avec ces filtres. Retire un filtre ou garde la version simple.</p>}
+      {options.length === 0 && <p className="rounded-2xl bg-stone-50 p-4 text-center text-sm text-stone-500">Aucune recette trouvée. Change ta recherche, retire un filtre ou compose ton repas.</p>}
       <div className="space-y-2">
         {options.map(fitted => {
           const selected = current?.recipeId === fitted.recipe.id;
@@ -384,7 +398,68 @@ function PickerSheet({ day, meal, plan, dayChoices, current, preferences, onClos
           );
         })}
       </div>
+      </>}
     </Sheet>
+  );
+}
+
+// Composer son repas : on part des aliments du plan, le client ajoute, retire
+// et règle les quantités ; les macros se comparent à la cible en direct.
+function CustomMealEditor({ meal, target, initial, foodDb, preferences, onBack, onSave }) {
+  const [custom, setCustom] = useState(() => initial || customFromMeal(meal));
+  const [query, setQuery] = useState('');
+  const totals = customMacros(custom);
+  const fit = fitAssessment(totals, target);
+  const { results, hidden } = useMemo(() => searchFoods(foodDb, query, preferences), [foodDb, query, preferences]);
+  const setItems = updater => setCustom(current => ({ ...current, items: updater(current.items) }));
+  const setAmount = (index, amount) => setItems(items => items.map((item, row) => (row === index ? { ...item, amount: Math.max(0, amount) } : item)));
+  const add = food => { setItems(items => [...items, customItemFromFood(food, portionFor(food.name)?.grams || 100)]); setQuery(''); };
+  const usable = custom.items.filter(item => item.amount > 0);
+  return (
+    <div className="space-y-4">
+      <button type="button" onClick={onBack} className="flex min-h-11 items-center gap-1 text-sm font-semibold text-stone-600"><ChevronLeft size={18} /> Retour aux recettes</button>
+      <div className="rounded-2xl border border-stone-200 bg-stone-50 p-3">
+        <div className="flex items-center justify-between gap-2"><p className="text-sm font-bold text-stone-900">{fmt(totals.cal)} / {fmt(target.cal)} kcal</p><FitBadge fit={fit} /></div>
+        <div className="mt-2 grid grid-cols-3 gap-2 text-center text-xs text-stone-500">
+          {[['p', 'Protéines'], ['g', 'Glucides'], ['l', 'Lipides']].map(([key, label]) => <p key={key}>{label}<br /><b className="text-sm tabular-nums text-stone-900">{fmt(totals[key])}</b> / {fmt(target[key])} g</p>)}
+        </div>
+        <button type="button" disabled={!usable.length} onClick={() => setCustom(current => balanceCustom({ ...current, items: current.items.filter(item => item.amount > 0) }, target))}
+          className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-stone-200 bg-white text-sm font-bold text-stone-700 disabled:opacity-40"><Sparkles size={16} /> Ajuster les quantités à ma cible</button>
+      </div>
+      <ul className="space-y-2">
+        {custom.items.map((item, index) => {
+          const step = item.unit === 'piece' ? 0.5 : 10;
+          return (
+            <li key={`${item.name}-${index}`} className="rounded-2xl border border-stone-200 bg-white p-3">
+              <div className="flex items-start justify-between gap-2">
+                <span className="min-w-0"><span className="block text-sm font-semibold text-stone-900">{item.name}</span><span className="block text-[11px] text-stone-500">{fmt((item.per.cal || 0) * item.amount)} kcal</span></span>
+                <button type="button" onClick={() => setItems(items => items.filter((_, row) => row !== index))} aria-label={`Retirer ${item.name}`} className="-mr-2 -mt-2 flex h-11 w-11 shrink-0 items-center justify-center text-stone-400"><Trash2 size={17} /></button>
+              </div>
+              <div className="flex items-center gap-2">
+                <button type="button" onClick={() => setAmount(index, item.amount - step)} aria-label={`Moins de ${item.name}`} className="h-11 w-11 rounded-xl border border-stone-200 text-lg font-bold text-stone-700">−</button>
+                <input type="number" inputMode="decimal" min="0" value={item.amount ? Math.round(item.amount * 10) / 10 : ''} onChange={event => setAmount(index, Number.parseFloat(event.target.value) || 0)} aria-label={`Quantité de ${item.name}`}
+                  className="h-11 w-20 rounded-xl border border-stone-200 bg-white text-center text-base font-bold tabular-nums text-stone-900" />
+                <button type="button" onClick={() => setAmount(index, item.amount + step)} aria-label={`Plus de ${item.name}`} className="h-11 w-11 rounded-xl border border-stone-200 text-lg font-bold text-stone-700">+</button>
+                <span className="text-sm text-stone-500">{item.unit === 'piece' ? 'pièce(s)' : item.unit}</span>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+      <div>
+        <label className="mb-1.5 block text-sm font-bold text-stone-900" htmlFor="custom-food-search">Ajouter un aliment</label>
+        <input id="custom-food-search" type="search" autoComplete="off" value={query} onChange={event => setQuery(event.target.value)} placeholder="Ex. dinde, avoine, kiwi…" className="h-12 w-full rounded-2xl border border-stone-200 bg-white px-4 text-base text-stone-900" />
+        {results.length > 0 && <ul className="mt-2 divide-y divide-stone-100 overflow-hidden rounded-2xl border border-stone-200">
+          {results.map(food => <li key={food.name}><button type="button" onClick={() => add(food)} className="flex min-h-12 w-full items-center gap-2 bg-white px-3 py-2 text-left">
+            <span className="min-w-0 flex-1"><span className="block text-sm font-semibold text-stone-900">{food.name}</span><span className="block text-[11px] tabular-nums text-stone-500">100 g : {fmt(food.cal)} kcal · P {fmt(food.p)} · G {fmt(food.g)} · L {fmt(food.l)}</span></span><Plus size={18} className="shrink-0 text-stone-400" />
+          </button></li>)}
+        </ul>}
+        {query.trim().length >= 2 && results.length === 0 && hidden === 0 && <p className="mt-2 text-xs text-stone-500">Aucun aliment trouvé. Essaie un mot plus court.</p>}
+        {hidden > 0 && <p className="mt-2 text-xs text-stone-500">{hidden} aliment{hidden > 1 ? 's' : ''} masqué{hidden > 1 ? 's' : ''} selon tes allergies et exclusions.</p>}
+        <p className="mt-2 text-[11px] text-stone-400">En cas d’allergie, vérifie toujours l’étiquette du produit.</p>
+      </div>
+      <button type="button" disabled={!usable.length} onClick={() => onSave({ custom: { ...custom, items: usable } })} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-stone-900 text-[15px] font-bold text-white disabled:opacity-40"><Check size={18} /> Enregistrer ce repas</button>
+    </div>
   );
 }
 

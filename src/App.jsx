@@ -2817,7 +2817,7 @@ const WeekView = ({ currentProfile, currentModeId, preferences, weekStorageKey, 
         </div>
         <p className="mt-1 text-sm text-stone-500">Prévois tes repas, ta liste de courses se fait toute seule.</p>
       </div>
-      <WeekPlanner storageKey={weekStorageKey} modes={modes} defaultModeId={currentModeId} defaultModeForDay={defaultModeForDay} planForMode={planForMode} preferences={preferences} />
+      <WeekPlanner storageKey={weekStorageKey} modes={modes} defaultModeId={currentModeId} defaultModeForDay={defaultModeForDay} planForMode={planForMode} preferences={preferences} foodDb={ALIMENTS_DB} />
     </div>
   );
 };
